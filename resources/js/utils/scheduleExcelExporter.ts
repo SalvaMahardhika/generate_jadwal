@@ -1,11 +1,29 @@
 import ExcelJS from 'exceljs';
 import type { TimeSlot, ScheduleItem } from '../types/wizard';
-import type { ClassItem } from '../types/class';
+import type { ClassItem, TeacherOption } from '../types/class';
+import type { Room } from '../types/room';
 
 export interface ExportParams {
   classes: ClassItem[];
   timeSlots: TimeSlot[];
   matrix: Record<number, Record<number, ScheduleItem>>;
+  academicYearName: string;
+  filename?: string;
+}
+
+export interface ExportTeacherParams {
+  teacher: TeacherOption;
+  timeSlots: TimeSlot[];
+  schedules: Record<number, ScheduleItem> | ScheduleItem[];
+  totalAssignedJp: number;
+  academicYearName: string;
+}
+
+export interface ExportRoomParams {
+  room: Room;
+  timeSlots: TimeSlot[];
+  schedules: ScheduleItem[];
+  totalAssignedJp: number;
   academicYearName: string;
 }
 
@@ -51,8 +69,92 @@ const darkBorderStyle: ExcelJS.Borders = {
   right: { style: 'thin', color: { argb: 'FF475569' } },
 };
 
+const DAYS = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+const DAY_LABELS = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+
+function estimateWrappedLines(text: string): number {
+  return text.split('\n').reduce((acc, line) => acc + Math.max(1, Math.ceil(line.length / 26)), 0);
+}
+
+function setupSheetColumns(worksheet: ExcelJS.Worksheet): void {
+  worksheet.columns = [
+    { width: 18 },
+    { width: 30 },
+    { width: 30 },
+    { width: 30 },
+    { width: 30 },
+    { width: 30 },
+    { width: 30 },
+  ];
+}
+
+function renderMatrixHeader(
+  worksheet: ExcelJS.Worksheet,
+  startRow: number,
+  title: string,
+  subtitle: string
+): number {
+  let currentRow = startRow;
+
+  worksheet.mergeCells(currentRow, 1, currentRow, 7);
+  const titleRow = worksheet.getRow(currentRow);
+  titleRow.height = 25;
+  for (let c = 1; c <= 7; c++) {
+    const cell = titleRow.getCell(c);
+    if (c === 1) cell.value = title;
+    cell.font = { bold: true, size: 11, color: { argb: 'FF1E293B' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    cell.border = darkBorderStyle;
+  }
+  currentRow++;
+
+  worksheet.mergeCells(currentRow, 1, currentRow, 7);
+  const subTitleRow = worksheet.getRow(currentRow);
+  subTitleRow.height = 20;
+  for (let c = 1; c <= 7; c++) {
+    const cell = subTitleRow.getCell(c);
+    if (c === 1) cell.value = subtitle;
+    cell.font = { italic: true, size: 9.5, color: { argb: 'FF475569' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    cell.border = darkBorderStyle;
+  }
+  currentRow += 2;
+
+  const headerRow = worksheet.getRow(currentRow);
+  headerRow.getCell(1).value = 'JAM / WAKTU';
+  headerRow.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+  headerRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+  headerRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+  headerRow.getCell(1).border = darkBorderStyle;
+
+  DAY_LABELS.forEach((label, idx) => {
+    const cell = headerRow.getCell(idx + 2);
+    cell.value = label;
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.border = darkBorderStyle;
+  });
+  headerRow.height = 26;
+
+  return currentRow + 1;
+}
+
+async function downloadWorkbook(workbook: ExcelJS.Workbook, filename: string): Promise<void> {
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.URL.revokeObjectURL(url);
+}
+
 /**
- * Helper untuk Ekspor Jadwal ke Berkas Excel (.xlsx) Multi-Sheet per Jurusan
+ * Helper untuk Ekspor Jadwal ke Berkas Excel (.xlsx) Multi-Sheet per Jurusan (Semua Kelas / Per Kelas)
  */
 export async function exportScheduleToExcel(
   classesOrParams: ClassItem[] | ExportParams,
@@ -64,6 +166,7 @@ export async function exportScheduleToExcel(
   let timeSlots: TimeSlot[];
   let matrix: Record<number, Record<number, ScheduleItem>>;
   let academicYearName: string;
+  let filenameOverride: string | undefined;
 
   if (Array.isArray(classesOrParams)) {
     classes = classesOrParams;
@@ -75,15 +178,14 @@ export async function exportScheduleToExcel(
     timeSlots = classesOrParams.timeSlots || [];
     matrix = classesOrParams.matrix || {};
     academicYearName = classesOrParams.academicYearName || '';
+    filenameOverride = classesOrParams.filename;
   }
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Sistem Jadwal Pelajaran';
   workbook.created = new Date();
 
-  // Grouping kelas berdasarkan Jurusan
   const classesByMajor = new Map<string, ClassItem[]>();
-
   classes.forEach((cls) => {
     const majorName = cls.major?.major_name || 'Umum';
     if (!classesByMajor.has(majorName)) {
@@ -92,79 +194,21 @@ export async function exportScheduleToExcel(
     classesByMajor.get(majorName)!.push(cls);
   });
 
-  const days = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
-  const dayLabels = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
-
   classesByMajor.forEach((classList, majorName) => {
     const safeSheetName = majorName.replace(/[:\\/?*\[\]]/g, '').substring(0, 30);
     const worksheet = workbook.addWorksheet(safeSheetName || 'Jadwal');
-
-    // Pengaturan Lebar Kolom
-    worksheet.columns = [
-      { width: 18 }, // Jam / Waktu
-      { width: 25 }, // Senin
-      { width: 25 }, // Selasa
-      { width: 25 }, // Rabu
-      { width: 25 }, // Kamis
-      { width: 25 }, // Jumat
-      { width: 25 }, // Sabtu
-    ];
+    setupSheetColumns(worksheet);
 
     let currentRow = 1;
 
     classList.forEach((cls) => {
-      // 1. Header Judul Kelas (Center, Background Abu-abu, Border Tegas)
-      worksheet.mergeCells(currentRow, 1, currentRow, 7);
-      const titleRow = worksheet.getRow(currentRow);
-      titleRow.height = 25;
-      for (let c = 1; c <= 7; c++) {
-        const cell = titleRow.getCell(c);
-        if (c === 1) {
-          cell.value = `JADWAL PELAJARAN KELAS: ${cls.class_name.toUpperCase()}`;
-        }
-        cell.font = { bold: true, size: 11, color: { argb: 'FF1E293B' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
-        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        cell.border = darkBorderStyle;
-      }
-      currentRow++;
+      currentRow = renderMatrixHeader(
+        worksheet,
+        currentRow,
+        `JADWAL PELAJARAN KELAS: ${cls.class_name.toUpperCase()}`,
+        `Tahun Ajaran: ${academicYearName} | Tingkat: ${cls.grade?.grade_name || '-'} | Jurusan: ${cls.major?.major_name || 'Umum'}`
+      );
 
-      // Subtitle Kelas (Center, Background Abu-abu Muda, Border Tegas)
-      worksheet.mergeCells(currentRow, 1, currentRow, 7);
-      const subTitleRow = worksheet.getRow(currentRow);
-      subTitleRow.height = 20;
-      for (let c = 1; c <= 7; c++) {
-        const cell = subTitleRow.getCell(c);
-        if (c === 1) {
-          cell.value = `Tahun Ajaran: ${academicYearName} | Tingkat: ${cls.grade?.grade_name || '-'} | Jurusan: ${cls.major?.major_name || 'Umum'}`;
-        }
-        cell.font = { italic: true, size: 9.5, color: { argb: 'FF475569' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        cell.border = darkBorderStyle;
-      }
-      currentRow += 2;
-
-      // 2. Header Tabel Matriks (Hari)
-      const headerRow = worksheet.getRow(currentRow);
-      headerRow.getCell(1).value = 'JAM / WAKTU';
-      headerRow.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-      headerRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-      headerRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-      headerRow.getCell(1).border = darkBorderStyle;
-
-      dayLabels.forEach((label, idx) => {
-        const cell = headerRow.getCell(idx + 2);
-        cell.value = label;
-        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        cell.border = darkBorderStyle;
-      });
-      headerRow.height = 26;
-      currentRow++;
-
-      // Filter Profil Slot Waktu Kelas
       const clsSlots = cls.time_slot_profile_id
         ? timeSlots.filter((s) => s.time_slot_profile_id === cls.time_slot_profile_id)
         : timeSlots;
@@ -173,15 +217,11 @@ export async function exportScheduleToExcel(
       clsSlots.forEach((s) => periodsSet.add(s.period_number));
       const periods = Array.from(periodsSet).sort((a, b) => a - b);
 
-      const legendMap = new Map<string, { subjectName: string; teacherName: string; colorHex: string }>();
-
-      // 3. Baris Matriks Jadwal
       periods.forEach((periodNum) => {
         const row = worksheet.getRow(currentRow);
         const sampleSlot = clsSlots.find((s) => s.period_number === periodNum);
         const timeLabel = sampleSlot ? `${sampleSlot.start_time.substring(0, 5)} - ${sampleSlot.end_time.substring(0, 5)}` : '';
 
-        // Kolom 1: Jam & Label Waktu
         const timeCell = row.getCell(1);
         timeCell.value = `Jam ${periodNum}\n${timeLabel}`;
         timeCell.font = { bold: true, size: 8.5, color: { argb: 'FF334155' } };
@@ -189,12 +229,16 @@ export async function exportScheduleToExcel(
         timeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         timeCell.border = darkBorderStyle;
 
-        // Kolom 2-7: Hari (Senin - Sabtu)
-        days.forEach((day, dayIdx) => {
+        let maxWrappedLines = 2;
+        let hasSubjectOrRoutine = false;
+        let hasBreakSlot = false;
+
+        DAYS.forEach((day, dayIdx) => {
           const cell = row.getCell(dayIdx + 2);
           const slot = clsSlots.find((s) => s.day.toLowerCase() === day && s.period_number === periodNum);
 
           if (slot && slot.is_break) {
+            hasBreakSlot = true;
             cell.value = 'ISTIRAHAT';
             cell.font = { bold: true, size: 8.5, color: { argb: 'FF64748B' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
@@ -203,29 +247,27 @@ export async function exportScheduleToExcel(
             const schedule = slot && matrix[cls.id] ? matrix[cls.id][slot.id] : null;
 
             if (schedule && schedule.status === 'published') {
+              hasSubjectOrRoutine = true;
               if (schedule.custom_activity) {
-                cell.value = `[Rutin]\n${schedule.custom_activity}`;
+                const textValue = `[Rutin]\n${schedule.custom_activity}`;
+                cell.value = textValue;
                 cell.font = { bold: true, size: 8.5, color: { argb: 'FF1E293B' } };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF08A' } };
                 cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                maxWrappedLines = Math.max(maxWrappedLines, estimateWrappedLines(textValue));
               } else if (schedule.class_subject_teacher) {
                 const cst = schedule.class_subject_teacher;
                 const subjectName = cst.class_subject?.subject?.subject_name || '-';
                 const teacherName = cst.teacher?.name || '-';
+                const roomName = schedule.room?.room_name ? `\n(${schedule.room.room_name})` : '';
                 const colorCode = cst.class_subject?.subject?.color_code || '#bfdbfe';
 
-                cell.value = `${subjectName}\n${teacherName}`;
-                const fgArgb = hexToArgb(colorCode);
-                const fontColorArgb = getContrastTextColor(colorCode);
-
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fgArgb } };
-                cell.font = { bold: true, size: 8.5, color: { argb: fontColorArgb } };
+                const textValue = `${subjectName}\n${teacherName}${roomName}`;
+                cell.value = textValue;
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(colorCode) } };
+                cell.font = { bold: true, size: 8.5, color: { argb: getContrastTextColor(colorCode) } };
                 cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-
-                const key = `${subjectName}_${teacherName}`;
-                if (!legendMap.has(key)) {
-                  legendMap.set(key, { subjectName, teacherName, colorHex: colorCode });
-                }
+                maxWrappedLines = Math.max(maxWrappedLines, estimateWrappedLines(textValue));
               }
             } else {
               cell.value = '-';
@@ -237,57 +279,245 @@ export async function exportScheduleToExcel(
           cell.border = darkBorderStyle;
         });
 
-        row.height = 44; // Tinggi baris agar teks 3 baris longgar dan pas di tengah
+        row.height = hasBreakSlot && !hasSubjectOrRoutine
+          ? 28
+          : Math.max(58, maxWrappedLines * 14 + 14);
         currentRow++;
       });
 
-      // 4. Seksi Legenda Warna
-      currentRow++;
-      const legendTitleRow = worksheet.getRow(currentRow);
-      legendTitleRow.getCell(1).value = 'LEGENDA WARNA MATA PELAJARAN & GURU:';
-      legendTitleRow.getCell(1).font = { bold: true, size: 9, color: { argb: 'FF475569' } };
-      legendTitleRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
-      currentRow++;
-
-      if (legendMap.size > 0) {
-        legendMap.forEach((leg) => {
-          const legRow = worksheet.getRow(currentRow);
-          
-          // Sampel Warna Kotak Legenda
-          const colorBoxCell = legRow.getCell(1);
-          colorBoxCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(leg.colorHex) } };
-          colorBoxCell.border = darkBorderStyle;
-
-          // Keterangan Mapel & Guru
-          const labelCell = legRow.getCell(2);
-          labelCell.value = `${leg.subjectName} — ${leg.teacherName}`;
-          labelCell.font = { size: 8.5, bold: true, color: { argb: 'FF334155' } };
-          labelCell.alignment = { vertical: 'middle', horizontal: 'left' };
-          worksheet.mergeCells(currentRow, 2, currentRow, 5);
-
-          legRow.height = 20;
-          currentRow++;
-        });
-      } else {
-        const emptyLegRow = worksheet.getRow(currentRow);
-        emptyLegRow.getCell(1).value = 'Belum ada jadwal mata pelajaran yang dipublikasikan untuk kelas ini.';
-        emptyLegRow.getCell(1).font = { italic: true, size: 8.5, color: { argb: 'FF94A3B8' } };
-        emptyLegRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
-        currentRow++;
-      }
-
-      // 5. Sekat Pemisah Antar Kelas (3 Baris Kosong)
-      currentRow += 3;
+      currentRow += 2;
     });
   });
 
-  // Download Berkas di Browser
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const url = window.URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `Jadwal_Pelajaran_Resmi_${academicYearName.replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`;
-  anchor.click();
-  window.URL.revokeObjectURL(url);
+  const safeYear = academicYearName.replace(/[^a-zA-Z0-9]/g, '_');
+  await downloadWorkbook(workbook, filenameOverride || `Jadwal_Pelajaran_Resmi_${safeYear}.xlsx`);
+}
+
+/**
+ * Ekspor Jadwal Resmi Per Guru ke Excel (.xlsx)
+ */
+export async function exportTeacherScheduleToExcel(params: ExportTeacherParams): Promise<void> {
+  const { teacher, timeSlots, schedules, totalAssignedJp, academicYearName } = params;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Sistem Jadwal Pelajaran';
+  workbook.created = new Date();
+
+  const safeSheetName = (teacher.name || 'Jadwal Guru').replace(/[:\\/?*\[\]]/g, '').substring(0, 30);
+  const worksheet = workbook.addWorksheet(safeSheetName || 'Jadwal Guru');
+  setupSheetColumns(worksheet);
+
+  let currentRow = renderMatrixHeader(
+    worksheet,
+    1,
+    `JADWAL MENGAJAR GURU: ${teacher.name.toUpperCase()}`,
+    `Tahun Ajaran: ${academicYearName} | Total Beban: ${totalAssignedJp} JP / Minggu`
+  );
+
+  const scheduleList: ScheduleItem[] = Array.isArray(schedules) ? schedules : Object.values(schedules || {});
+  const grid = new Map<string, ScheduleItem[]>();
+  const breakGrid = new Set<string>();
+  const periodsSet = new Set<number>();
+  const timeLabels = new Map<number, string>();
+
+  timeSlots.forEach((slot) => {
+    const day = slot.day.toLowerCase();
+    periodsSet.add(slot.period_number);
+    if (!timeLabels.has(slot.period_number)) {
+      timeLabels.set(slot.period_number, `${slot.start_time.substring(0, 5)} - ${slot.end_time.substring(0, 5)}`);
+    }
+    if (slot.is_break) {
+      breakGrid.add(`${day}_${slot.period_number}`);
+    }
+  });
+
+  scheduleList.forEach((sched) => {
+    if (!sched.time_slot) return;
+    const day = sched.time_slot.day.toLowerCase();
+    const period = sched.time_slot.period_number;
+    periodsSet.add(period);
+    timeLabels.set(period, `${sched.time_slot.start_time.substring(0, 5)} - ${sched.time_slot.end_time.substring(0, 5)}`);
+    const key = `${day}_${period}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key)!.push(sched);
+  });
+
+  const periods = Array.from(periodsSet).sort((a, b) => a - b);
+
+  periods.forEach((periodNum) => {
+    const row = worksheet.getRow(currentRow);
+    const timeLabel = timeLabels.get(periodNum) || '';
+
+    const timeCell = row.getCell(1);
+    timeCell.value = `Jam ${periodNum}\n${timeLabel}`;
+    timeCell.font = { bold: true, size: 8.5, color: { argb: 'FF334155' } };
+    timeCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    timeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    timeCell.border = darkBorderStyle;
+
+    let maxWrappedLines = 2;
+    let hasItem = false;
+    let hasBreak = false;
+
+    DAYS.forEach((day, dayIdx) => {
+      const cell = row.getCell(dayIdx + 2);
+      const key = `${day}_${periodNum}`;
+      const items = grid.get(key) || [];
+
+      if (breakGrid.has(key) && items.length === 0) {
+        hasBreak = true;
+        cell.value = 'ISTIRAHAT';
+        cell.font = { bold: true, size: 8.5, color: { argb: 'FF64748B' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else if (items.length > 0) {
+        hasItem = true;
+        const first = items[0];
+        const subjectName = first.class_subject_teacher?.class_subject?.subject?.subject_name || first.custom_activity || '-';
+        const colorCode = first.class_subject_teacher?.class_subject?.subject?.color_code || '#bfdbfe';
+        const linesText = items.map((item) => {
+          const sName = item.class_subject_teacher?.class_subject?.subject?.subject_name || item.custom_activity || '-';
+          const cName = item.class?.class_name || '-';
+          const rName = item.room?.room_name ? ` (${item.room.room_name})` : '';
+          return `${sName}\nKelas: ${cName}${rName}`;
+        });
+        const textValue = linesText.join('\n---\n');
+
+        cell.value = textValue;
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(colorCode) } };
+        cell.font = { bold: true, size: 8.5, color: { argb: getContrastTextColor(colorCode) } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        maxWrappedLines = Math.max(maxWrappedLines, estimateWrappedLines(textValue));
+      } else {
+        cell.value = '-';
+        cell.font = { color: { argb: 'FFCBD5E1' }, size: 8.5 };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      }
+
+      cell.border = darkBorderStyle;
+    });
+
+    row.height = hasBreak && !hasItem ? 28 : Math.max(58, maxWrappedLines * 14 + 14);
+    currentRow++;
+  });
+
+  const safeYear = academicYearName.replace(/[^a-zA-Z0-9]/g, '_');
+  const safeTeacher = teacher.name.replace(/[^a-zA-Z0-9]/g, '_');
+  await downloadWorkbook(workbook, `Jadwal_Resmi_${safeYear}_Guru_${safeTeacher}.xlsx`);
+}
+
+/**
+ * Ekspor Jadwal Resmi Per Ruangan ke Excel (.xlsx)
+ */
+export async function exportRoomScheduleToExcel(params: ExportRoomParams): Promise<void> {
+  const { room, timeSlots, schedules, totalAssignedJp, academicYearName } = params;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Sistem Jadwal Pelajaran';
+  workbook.created = new Date();
+
+  const safeSheetName = (room.room_name || 'Jadwal Ruangan').replace(/[:\\/?*\[\]]/g, '').substring(0, 30);
+  const worksheet = workbook.addWorksheet(safeSheetName || 'Jadwal Ruangan');
+  setupSheetColumns(worksheet);
+
+  let currentRow = renderMatrixHeader(
+    worksheet,
+    1,
+    `JADWAL PENGGUNAAN RUANGAN: ${room.room_name.toUpperCase()} (${room.room_code})`,
+    `Tahun Ajaran: ${academicYearName} | Mode: ${room.allow_multiclass ? 'Multi-Kelas' : 'Eksklusif (1 Kelas)'} | Total: ${totalAssignedJp} JP`
+  );
+
+  const grid = new Map<string, ScheduleItem[]>();
+  const breakGrid = new Set<string>();
+  const periodsSet = new Set<number>();
+  const timeLabels = new Map<number, string>();
+
+  timeSlots.forEach((slot) => {
+    const day = slot.day.toLowerCase();
+    periodsSet.add(slot.period_number);
+    if (!timeLabels.has(slot.period_number)) {
+      timeLabels.set(slot.period_number, `${slot.start_time.substring(0, 5)} - ${slot.end_time.substring(0, 5)}`);
+    }
+    if (slot.is_break) {
+      breakGrid.add(`${day}_${slot.period_number}`);
+    }
+  });
+
+  (schedules || []).forEach((sched) => {
+    if (!sched.time_slot) return;
+    const day = sched.time_slot.day.toLowerCase();
+    const period = sched.time_slot.period_number;
+    periodsSet.add(period);
+    timeLabels.set(period, `${sched.time_slot.start_time.substring(0, 5)} - ${sched.time_slot.end_time.substring(0, 5)}`);
+    const key = `${day}_${period}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key)!.push(sched);
+  });
+
+  const periods = Array.from(periodsSet).sort((a, b) => a - b);
+
+  periods.forEach((periodNum) => {
+    const row = worksheet.getRow(currentRow);
+    const timeLabel = timeLabels.get(periodNum) || '';
+
+    const timeCell = row.getCell(1);
+    timeCell.value = `Jam ${periodNum}\n${timeLabel}`;
+    timeCell.font = { bold: true, size: 8.5, color: { argb: 'FF334155' } };
+    timeCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    timeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    timeCell.border = darkBorderStyle;
+
+    let maxWrappedLines = 2;
+    let hasItem = false;
+    let hasBreak = false;
+
+    DAYS.forEach((day, dayIdx) => {
+      const cell = row.getCell(dayIdx + 2);
+      const key = `${day}_${periodNum}`;
+      const items = grid.get(key) || [];
+
+      if (breakGrid.has(key) && items.length === 0) {
+        hasBreak = true;
+        cell.value = 'ISTIRAHAT';
+        cell.font = { bold: true, size: 8.5, color: { argb: 'FF64748B' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else if (items.length > 0) {
+        hasItem = true;
+        const first = items[0];
+        const isFirstRoutine = Boolean(first.custom_activity);
+        const colorCode = isFirstRoutine
+          ? '#FEF08A'
+          : (first.class_subject_teacher?.class_subject?.subject?.color_code || '#bfdbfe');
+
+        const linesText = items.map((item) => {
+          const cName = item.class?.class_name || '-';
+          if (item.custom_activity) {
+            return `${cName}\n[Rutin] ${item.custom_activity}`;
+          }
+          const sName = item.class_subject_teacher?.class_subject?.subject?.subject_name || '-';
+          const tName = item.class_subject_teacher?.teacher?.name || '-';
+          return `${cName}\n${sName}\n${tName}`;
+        });
+        const textValue = linesText.join('\n---\n');
+
+        cell.value = textValue;
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(colorCode) } };
+        cell.font = { bold: true, size: 8.5, color: { argb: getContrastTextColor(colorCode) } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        maxWrappedLines = Math.max(maxWrappedLines, estimateWrappedLines(textValue));
+      } else {
+        cell.value = '-';
+        cell.font = { color: { argb: 'FFCBD5E1' }, size: 8.5 };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      }
+
+      cell.border = darkBorderStyle;
+    });
+
+    row.height = hasBreak && !hasItem ? 28 : Math.max(58, maxWrappedLines * 14 + 14);
+    currentRow++;
+  });
+
+  const safeYear = academicYearName.replace(/[^a-zA-Z0-9]/g, '_');
+  const safeRoom = room.room_name.replace(/[^a-zA-Z0-9]/g, '_');
+  await downloadWorkbook(workbook, `Jadwal_Resmi_${safeYear}_Ruangan_${safeRoom}.xlsx`);
 }

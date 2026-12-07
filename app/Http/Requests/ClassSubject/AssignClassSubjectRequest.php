@@ -15,6 +15,8 @@ class AssignClassSubjectRequest extends FormRequest
     {
         return [
             'subject_id' => ['required', 'exists:subjects,id'],
+            'room_id' => ['nullable', 'exists:rooms,id'],
+            'is_priority' => ['nullable', 'boolean'],
             'total_jp' => ['required', 'integer', 'min:1'],
             'max_jp_per_day' => ['required', 'integer', 'min:1'],
             'teachers' => ['required', 'array', 'min:1'],
@@ -46,6 +48,7 @@ class AssignClassSubjectRequest extends FormRequest
         return [
             'subject_id.required' => 'Mata pelajaran wajib dipilih.',
             'subject_id.exists' => 'Mata pelajaran tidak terdaftar.',
+            'room_id.exists' => 'Ruangan yang dipilih tidak terdaftar.',
             'total_jp.required' => 'Total JP per minggu wajib diisi.',
             'total_jp.integer' => 'Total JP harus berupa angka.',
             'total_jp.min' => 'Total JP minimal 1.',

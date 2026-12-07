@@ -88,13 +88,13 @@ class TeacherController extends Controller
 
             return response()->json([
                 'status' => 'success',
-                'message' => count($imported) . ' data guru baru berhasil diimpor.',
+                'message' => count($imported).' data guru baru berhasil diimpor.',
                 'data' => $imported,
             ]);
         } catch (Exception $e) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Gagal mengimpor data guru: ' . $e->getMessage(),
+                'message' => 'Gagal mengimpor data guru: '.$e->getMessage(),
             ], 500);
         }
     }

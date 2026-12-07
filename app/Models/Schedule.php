@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Schedule extends Model
 {
@@ -14,6 +15,7 @@ class Schedule extends Model
         'class_id',
         'time_slot_id',
         'class_subject_teacher_id',
+        'room_id',
         'is_locked',
         'custom_activity',
         'status',
@@ -24,27 +26,32 @@ class Schedule extends Model
         'is_locked' => 'boolean',
     ];
 
-    public function academicYear()
+    public function academicYear(): BelongsTo
     {
         return $this->belongsTo(AcademicYear::class);
     }
 
-    public function class()
+    public function class(): BelongsTo
     {
         return $this->belongsTo(Classes::class, 'class_id');
     }
 
-    public function timeSlot()
+    public function timeSlot(): BelongsTo
     {
         return $this->belongsTo(TimeSlot::class);
     }
 
-    public function classSubjectTeacher()
+    public function classSubjectTeacher(): BelongsTo
     {
         return $this->belongsTo(ClassSubjectTeacher::class);
     }
 
-    public function creator()
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(Room::class);
+    }
+
+    public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }

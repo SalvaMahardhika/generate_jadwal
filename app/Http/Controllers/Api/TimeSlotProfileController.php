@@ -25,7 +25,7 @@ class TimeSlotProfileController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $profiles,
+            'data' => $profiles,
         ]);
     }
 
@@ -34,9 +34,9 @@ class TimeSlotProfileController extends Controller
         $profile = $this->profileService->create($request->validated());
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Profil slot waktu berhasil ditambahkan.',
-            'data'    => $profile,
+            'data' => $profile,
         ], 201);
     }
 
@@ -46,7 +46,7 @@ class TimeSlotProfileController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $data,
+            'data' => $data,
         ]);
     }
 
@@ -55,9 +55,9 @@ class TimeSlotProfileController extends Controller
         $updated = $this->profileService->update($timeSlotProfile, $request->validated());
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Profil slot waktu berhasil diperbarui.',
-            'data'    => $updated,
+            'data' => $updated,
         ]);
     }
 
@@ -67,7 +67,7 @@ class TimeSlotProfileController extends Controller
             $this->profileService->delete($timeSlotProfile);
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => 'Profil slot waktu berhasil dihapus.',
             ]);
         } catch (Exception $e) {
@@ -75,7 +75,7 @@ class TimeSlotProfileController extends Controller
             $statusCode = ($code >= 400 && $code <= 599) ? $code : 500;
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => $e->getMessage(),
             ], $statusCode);
         }
@@ -93,16 +93,16 @@ class TimeSlotProfileController extends Controller
             );
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => "Berhasil menghubungkan profil slot waktu ke {$result['assigned_count']} kelas.",
-                'data'    => $result['profile'],
+                'data' => $result['profile'],
             ]);
         } catch (Exception $e) {
             $code = (int) $e->getCode();
             $statusCode = ($code >= 400 && $code <= 599) ? $code : 500;
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => $e->getMessage(),
             ], $statusCode);
         }
@@ -115,7 +115,7 @@ class TimeSlotProfileController extends Controller
     {
         $request->validate([
             'target_academic_year_id' => ['required', 'exists:academic_years,id'],
-            'new_name'                => ['nullable', 'string', 'max:100'],
+            'new_name' => ['nullable', 'string', 'max:100'],
         ]);
 
         try {
@@ -126,16 +126,16 @@ class TimeSlotProfileController extends Controller
             );
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => 'Profil slot waktu berhasil diduplikasi.',
-                'data'    => $newProfile,
+                'data' => $newProfile,
             ], 201);
         } catch (Exception $e) {
             $code = (int) $e->getCode();
             $statusCode = ($code >= 400 && $code <= 599) ? $code : 500;
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => $e->getMessage(),
             ], $statusCode);
         }

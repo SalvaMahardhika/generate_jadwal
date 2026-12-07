@@ -12,7 +12,7 @@ class AcademicYearService
     public function getAll(?string $search = null): Collection
     {
         return AcademicYear::query()
-            ->when($search, fn($query) => $query->where('name', 'like', "%{$search}%"))
+            ->when($search, fn ($query) => $query->where('name', 'like', "%{$search}%"))
             ->orderBy('created_at', 'desc')
             ->get();
     }
@@ -20,7 +20,7 @@ class AcademicYearService
     public function create(array $data): AcademicYear
     {
         return DB::transaction(function () use ($data) {
-            if (!empty($data['is_active']) && $data['is_active']) {
+            if (! empty($data['is_active']) && $data['is_active']) {
                 AcademicYear::query()->update(['is_active' => false]);
             }
 
@@ -31,11 +31,12 @@ class AcademicYearService
     public function update(AcademicYear $academicYear, array $data): AcademicYear
     {
         return DB::transaction(function () use ($academicYear, $data) {
-            if (!empty($data['is_active']) && $data['is_active']) {
+            if (! empty($data['is_active']) && $data['is_active']) {
                 AcademicYear::where('id', '!=', $academicYear->id)->update(['is_active' => false]);
             }
 
             $academicYear->update($data);
+
             return $academicYear->fresh();
         });
     }
@@ -54,7 +55,7 @@ class AcademicYearService
         return DB::transaction(function () use ($academicYear) {
             AcademicYear::query()->update(['is_active' => false]);
             $academicYear->update(['is_active' => true]);
-            
+
             return $academicYear->fresh();
         });
     }

@@ -16,7 +16,7 @@ class UpdateMajorRequest extends FormRequest
         $majorId = $this->route('major')?->id;
 
         return [
-            'major_name' => ['required', 'string', 'max:255', 'unique:majors,major_name,' . $majorId],
+            'major_name' => ['required', 'string', 'max:255', 'unique:majors,major_name,'.$majorId],
             'status' => ['required', 'in:active,inactive'],
         ];
     }

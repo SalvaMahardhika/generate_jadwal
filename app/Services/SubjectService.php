@@ -18,11 +18,11 @@ class SubjectService
         return Subject::query()
             ->when($search, function ($query, $search) {
                 $query->where('subject_name', 'like', "%{$search}%")
-                      ->orWhere('subject_code', 'like', "%{$search}%");
+                    ->orWhere('subject_code', 'like', "%{$search}%");
             })
-            ->when($category, fn($query) => $query->where('category', $category))
-            ->when($status, fn($query) => $query->where('status', $status))
-            ->when(!is_null($isJointSubject) && $isJointSubject !== '', function ($query) use ($isJointSubject) {
+            ->when($category, fn ($query) => $query->where('category', $category))
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->when(! is_null($isJointSubject) && $isJointSubject !== '', function ($query) use ($isJointSubject) {
                 $query->where('is_joint_subject', filter_var($isJointSubject, FILTER_VALIDATE_BOOLEAN));
             })
             ->orderBy('subject_name', 'asc')
@@ -37,6 +37,7 @@ class SubjectService
     public function update(Subject $subject, array $data): Subject
     {
         $subject->update($data);
+
         return $subject->fresh();
     }
 
@@ -55,13 +56,13 @@ class SubjectService
     public function import(array $subjectsData): Collection
     {
         $defaultColors = [
-            '#2563EB', '#D97706', '#059669', '#DC2626', '#7C3AED', 
+            '#2563EB', '#D97706', '#059669', '#DC2626', '#7C3AED',
             '#DB2777', '#0284C7', '#4D7C0F', '#475569', '#9333EA',
-            '#0891B2', '#CA8A04'
+            '#0891B2', '#CA8A04',
         ];
 
         return DB::transaction(function () use ($subjectsData, $defaultColors) {
-            $imported = new Collection();
+            $imported = new Collection;
 
             foreach ($subjectsData as $index => $data) {
                 $code = strtoupper(trim($data['subject_code']));

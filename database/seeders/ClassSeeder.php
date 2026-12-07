@@ -34,7 +34,7 @@ class ClassSeeder extends Seeder
             };
 
             Classes::create([
-                'class_name' => 'Kelas ' . $sequence,
+                'class_name' => 'Kelas '.$sequence,
                 'grade_id' => $grade->id,
                 'major_id' => $major?->id,
                 'academic_year_id' => $academicYear->id,

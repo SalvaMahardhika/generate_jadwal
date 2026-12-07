@@ -15,9 +15,9 @@ class StoreTimeSlotProfileRequest extends FormRequest
     {
         return [
             'academic_year_id' => ['required', 'exists:academic_years,id'],
-            'name'             => ['required', 'string', 'max:100'],
-            'description'      => ['nullable', 'string'],
-            'is_default'       => ['nullable', 'boolean'],
+            'name' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string'],
+            'is_default' => ['nullable', 'boolean'],
         ];
     }
 
@@ -25,9 +25,9 @@ class StoreTimeSlotProfileRequest extends FormRequest
     {
         return [
             'academic_year_id.required' => 'Tahun ajaran wajib diisi.',
-            'academic_year_id.exists'   => 'Tahun ajaran yang dipilih tidak valid.',
-            'name.required'             => 'Nama profil slot waktu wajib diisi.',
-            'name.max'                  => 'Nama profil maksimal 100 karakter.',
+            'academic_year_id.exists' => 'Tahun ajaran yang dipilih tidak valid.',
+            'name.required' => 'Nama profil slot waktu wajib diisi.',
+            'name.max' => 'Nama profil maksimal 100 karakter.',
         ];
     }
 }

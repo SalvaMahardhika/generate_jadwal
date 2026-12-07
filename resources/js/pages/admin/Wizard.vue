@@ -33,9 +33,12 @@
         v-model:selectedAcademicYearId="wizardStore.selectedAcademicYearId"
         v-model:selectedClassId="wizardStore.selectedClassId"
         v-model:selectedTeacherId="wizardStore.selectedTeacherId"
+        v-model:selectedRoomId="wizardStore.selectedRoomId"
+        v-model:schedulerDriver="wizardStore.schedulerDriver"
         :academicYears="academicYearsList"
         :classes="classesList"
         :teachers="teachersList"
+        :rooms="roomsList"
         :isProcessing="wizardStore.isProcessing"
         @generate="handleGenerate"
         @reset="handleReset"
@@ -69,6 +72,17 @@
         />
       </div>
 
+      <div v-else-if="wizardStore.viewMode === 'room'">
+        <RoomMatrixView 
+          :room="wizardStore.roomMatrix?.room"
+          :timeSlots="wizardStore.timeSlots"
+          :schedulesBySlot="wizardStore.roomMatrix?.schedules_by_slot || {}"
+          :totalAssignedJp="wizardStore.roomMatrix?.total_assigned_jp || 0"
+          :isLoading="wizardStore.isLoading"
+          @cellClick="openAssignModal"
+        />
+      </div>
+
       <div v-else-if="wizardStore.viewMode === 'master'">
         <AllClassesMatrixView 
           :classes="wizardStore.masterMatrix?.classes || classesList"
@@ -92,6 +106,18 @@
       @close="showModal = false"
       @save="handleSaveSlot"
       @clear="handleClearSlot"
+    />
+
+    <!-- MODAL PENGATURAN KEGIATAN RUTIN & STATIS SEBELUM GENERATE (ALUR 1) -->
+    <RoutineActivityModal 
+      :show="showRoutineModal"
+      :academicYearId="wizardStore.selectedAcademicYearId"
+      :rooms="roomsList"
+      :grades="gradesList"
+      :classes="classesList"
+      :isProcessing="wizardStore.isProcessing"
+      @close="showRoutineModal = false"
+      @proceed="handleProceedGenerate"
     />
 
     <!-- MODAL KONFIRMASI TIMPA JADWAL RESMI SAAT PUBLISH -->
@@ -150,13 +176,17 @@ import WizardHeader from './components/wizard/WizardHeader.vue';
 import JpBalanceSidebar from './components/wizard/JpBalanceSidebar.vue';
 import ClassMatrixView from './components/wizard/ClassMatrixView.vue';
 import TeacherMatrixView from './components/wizard/TeacherMatrixView.vue';
+import RoomMatrixView from './components/wizard/RoomMatrixView.vue';
 import AllClassesMatrixView from './components/wizard/AllClassesMatrixView.vue';
 import AssignSlotModal from './components/wizard/AssignSlotModal.vue';
+import RoutineActivityModal from './components/wizard/RoutineActivityModal.vue';
 
 import { useWizardStore } from '../../stores/wizard';
 import api from '../../services/api';
 import type { AcademicYear } from '../../types/academicYear';
 import type { ClassItem, TeacherOption } from '../../types/class';
+import type { Room } from '../../types/room';
+import type { Grade } from '../../types/grade';
 import type { TimeSlot, ScheduleItem, ClassSubjectTeacherDetail } from '../../types/wizard';
 
 const wizardStore = useWizardStore();
@@ -164,9 +194,13 @@ const wizardStore = useWizardStore();
 const academicYearsList = ref<AcademicYear[]>([]);
 const classesList = ref<ClassItem[]>([]);
 const teachersList = ref<TeacherOption[]>([]);
+const roomsList = ref<Room[]>([]);
+const gradesList = ref<Grade[]>([]);
 const classSubjectsMap = ref<ClassSubjectTeacherDetail[]>([]);
 
 const showModal = ref(false);
+const showRoutineModal = ref(false);
+const pendingGenerateClassId = ref<number | null>(null);
 const activeSlot = ref<TimeSlot | null>(null);
 const activeSchedule = ref<ScheduleItem | null>(null);
 const activeClassId = ref<number | null>(null);
@@ -181,10 +215,12 @@ const availableClassSubjects = computed(() => classSubjectsMap.value);
 
 const fetchDropdowns = async () => {
   try {
-    const [ayRes, clsRes, tchrRes] = await Promise.all([
+    const [ayRes, clsRes, tchrRes, rmRes, grdRes] = await Promise.all([
       api.get('/academic-years'),
       api.get('/classes'),
       api.get('/teachers'),
+      api.get('/rooms'),
+      api.get('/grades'),
     ]);
 
     if (ayRes.data?.status === 'success') {
@@ -211,6 +247,17 @@ const fetchDropdowns = async () => {
       if (teachersList.value.length > 0 && !wizardStore.selectedTeacherId) {
         wizardStore.selectedTeacherId = teachersList.value[0].id;
       }
+    }
+
+    if (rmRes.data?.status === 'success') {
+      roomsList.value = rmRes.data.data || [];
+      if (roomsList.value.length > 0 && !wizardStore.selectedRoomId) {
+        wizardStore.selectedRoomId = roomsList.value[0].id;
+      }
+    }
+
+    if (grdRes.data?.status === 'success') {
+      gradesList.value = grdRes.data.data || [];
     }
   } catch (err) {
     console.error('Gagal memuat opsi dropdown:', err);
@@ -266,6 +313,13 @@ watch(() => wizardStore.selectedTeacherId, (newId) => {
   if (isInitializing.value || !newId) return;
   if (wizardStore.viewMode === 'teacher') {
     wizardStore.fetchTeacherMatrix(newId);
+  }
+});
+
+watch(() => wizardStore.selectedRoomId, (newId) => {
+  if (isInitializing.value || !newId) return;
+  if (wizardStore.viewMode === 'room') {
+    wizardStore.fetchRoomMatrix(newId);
   }
 });
 
@@ -335,12 +389,25 @@ const handleClearSlot = async (payload?: { clear_all_classes?: boolean }) => {
 
 const handleGenerate = () => {
   const targetClassId = wizardStore.viewMode === 'master' ? null : wizardStore.selectedClassId;
-  wizardStore.generateSchedule(targetClassId);
+  pendingGenerateClassId.value = targetClassId;
+  showRoutineModal.value = true;
+};
+
+const handleProceedGenerate = async (options?: { allowSaturday?: boolean }) => {
+  showRoutineModal.value = false;
+  await wizardStore.generateSchedule(pendingGenerateClassId.value, undefined, options?.allowSaturday);
 };
 
 const handleReset = () => {
-  const targetClassId = wizardStore.viewMode === 'master' ? null : wizardStore.selectedClassId;
-  wizardStore.resetSchedule(targetClassId);
+  const isMaster = wizardStore.viewMode === 'master';
+  const targetClassId = isMaster ? null : wizardStore.selectedClassId;
+  const confirmText = isMaster
+    ? 'Apakah Anda yakin ingin mereset SEMUA jadwal? Semua slot termasuk kegiatan rutin dan jadwal yang terkunci akan dihapus.'
+    : 'Apakah Anda yakin ingin mereset jadwal kelas ini? Semua slot termasuk yang terkunci akan dihapus.';
+
+  if (window.confirm(confirmText)) {
+    wizardStore.resetSchedule(targetClassId, false);
+  }
 };
 
 const handlePublish = async () => {

@@ -9,16 +9,10 @@ class SubjectSeeder extends Seeder
 {
     public function run(): void
     {
-        $subjects = [
-            // Kokurikuler (Joint Subject)
-            [
-                'subject_code' => 'KOKURIKULER',
-                'subject_name' => 'Kokurikuler (P5)',
-                'color_code'   => '#6366F1',
-                'category'     => 'kokurikuler',
-                'is_joint_subject' => true,
-            ],
+        // Hapus KOKURIKULER jika ada di database
+        Subject::where('subject_code', 'KOKURIKULER')->delete();
 
+        $subjects = [
             // Intrakurikuler Wajib
             ['subject_code' => 'PABP',      'subject_name' => 'Pendidikan Agama & Budi Pekerti', 'color_code' => '#EF4444', 'category' => 'wajib', 'is_joint_subject' => false],
             ['subject_code' => 'PPKN',      'subject_name' => 'Pendidikan Pancasila',            'color_code' => '#F59E0B', 'category' => 'wajib', 'is_joint_subject' => false],

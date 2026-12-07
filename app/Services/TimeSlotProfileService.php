@@ -17,7 +17,7 @@ class TimeSlotProfileService
     {
         return TimeSlotProfile::with(['academicYear'])
             ->withCount(['timeSlots', 'classes'])
-            ->when($academicYearId, fn($query) => $query->where('academic_year_id', $academicYearId))
+            ->when($academicYearId, fn ($query) => $query->where('academic_year_id', $academicYearId))
             ->orderBy('is_default', 'desc')
             ->orderBy('name', 'asc')
             ->get();
@@ -32,13 +32,13 @@ class TimeSlotProfileService
             'academicYear',
             'timeSlots' => function ($q) {
                 $q->orderByRaw("FIELD(day, 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu')")
-                  ->orderBy('period_number', 'asc');
+                    ->orderBy('period_number', 'asc');
             },
             'classes.grade',
             'classes.major',
         ])
-        ->withCount(['timeSlots', 'classes'])
-        ->findOrFail($id);
+            ->withCount(['timeSlots', 'classes'])
+            ->findOrFail($id);
     }
 
     /**
@@ -57,9 +57,9 @@ class TimeSlotProfileService
 
             $profile = TimeSlotProfile::create([
                 'academic_year_id' => $data['academic_year_id'],
-                'name'              => $data['name'],
-                'description'       => $data['description'] ?? null,
-                'is_default'        => $isDefault,
+                'name' => $data['name'],
+                'description' => $data['description'] ?? null,
+                'is_default' => $isDefault,
             ]);
 
             return $profile->loadCount(['timeSlots', 'classes']);
@@ -82,9 +82,9 @@ class TimeSlotProfileService
 
             $profile->update([
                 'academic_year_id' => $data['academic_year_id'],
-                'name'              => $data['name'],
-                'description'       => $data['description'] ?? null,
-                'is_default'        => $isDefault,
+                'name' => $data['name'],
+                'description' => $data['description'] ?? null,
+                'is_default' => $isDefault,
             ]);
 
             // Sertakan loadCount agar classes_count tidak hilang saat memperbarui nama/deskripsi
@@ -128,7 +128,7 @@ class TimeSlotProfileService
 
             // 2. Hubungkan kelas-kelas yang ada dalam daftar $classIds baru ke profil ini
             $affected = 0;
-            if (!empty($classIds)) {
+            if (! empty($classIds)) {
                 $affected = Classes::whereIn('id', $classIds)
                     ->update(['time_slot_profile_id' => $profile->id]);
             }
@@ -139,7 +139,7 @@ class TimeSlotProfileService
 
             return [
                 'assigned_count' => $affected,
-                'profile'         => $updatedProfile,
+                'profile' => $updatedProfile,
             ];
         });
     }
@@ -154,19 +154,19 @@ class TimeSlotProfileService
 
             $newProfile = TimeSlotProfile::create([
                 'academic_year_id' => $targetAcademicYearId,
-                'name'              => $newName ?: ($sourceProfile->name . ' (Salinan)'),
-                'description'       => $sourceProfile->description,
-                'is_default'        => false,
+                'name' => $newName ?: ($sourceProfile->name.' (Salinan)'),
+                'description' => $sourceProfile->description,
+                'is_default' => false,
             ]);
 
             foreach ($sourceProfile->timeSlots as $slot) {
                 $newProfile->timeSlots()->create([
-                    'day'           => $slot->day,
+                    'day' => $slot->day,
                     'period_number' => $slot->period_number,
-                    'label'         => $slot->label,
-                    'start_time'    => $slot->start_time,
-                    'end_time'      => $slot->end_time,
-                    'is_break'      => $slot->is_break,
+                    'label' => $slot->label,
+                    'start_time' => $slot->start_time,
+                    'end_time' => $slot->end_time,
+                    'is_break' => $slot->is_break,
                 ]);
             }
 

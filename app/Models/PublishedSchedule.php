@@ -17,6 +17,7 @@ class PublishedSchedule extends Model
         'class_id',
         'time_slot_id',
         'class_subject_teacher_id',
+        'room_id',
         'is_locked',
         'custom_activity',
         'created_by',
@@ -33,7 +34,12 @@ class PublishedSchedule extends Model
 
     public function schoolClass(): BelongsTo
     {
-        return $this->belongsTo(SchoolClass::class, 'class_id');
+        return $this->belongsTo(Classes::class, 'class_id');
+    }
+
+    public function class(): BelongsTo
+    {
+        return $this->belongsTo(Classes::class, 'class_id');
     }
 
     public function timeSlot(): BelongsTo
@@ -44,6 +50,11 @@ class PublishedSchedule extends Model
     public function classSubjectTeacher(): BelongsTo
     {
         return $this->belongsTo(ClassSubjectTeacher::class, 'class_subject_teacher_id');
+    }
+
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(Room::class);
     }
 
     public function creator(): BelongsTo

@@ -15,10 +15,10 @@ class ClassService
         ?string $status = null
     ): Collection {
         return Classes::with(['grade', 'major', 'academicYear', 'homeroomTeacher'])
-            ->when($search, fn($query) => $query->where('class_name', 'like', "%{$search}%"))
-            ->when($academicYearId, fn($query) => $query->where('academic_year_id', $academicYearId))
-            ->when($gradeId, fn($query) => $query->where('grade_id', $gradeId))
-            ->when($status, fn($query) => $query->where('status', $status))
+            ->when($search, fn ($query) => $query->where('class_name', 'like', "%{$search}%"))
+            ->when($academicYearId, fn ($query) => $query->where('academic_year_id', $academicYearId))
+            ->when($gradeId, fn ($query) => $query->where('grade_id', $gradeId))
+            ->when($status, fn ($query) => $query->where('status', $status))
             ->orderBy('grade_id', 'asc')
             ->orderBy('class_name', 'asc')
             ->get();
@@ -27,12 +27,14 @@ class ClassService
     public function create(array $data): Classes
     {
         $class = Classes::create($data);
+
         return $class->load(['grade', 'major', 'academicYear', 'homeroomTeacher']);
     }
 
     public function update(Classes $class, array $data): Classes
     {
         $class->update($data);
+
         return $class->fresh(['grade', 'major', 'academicYear', 'homeroomTeacher']);
     }
 

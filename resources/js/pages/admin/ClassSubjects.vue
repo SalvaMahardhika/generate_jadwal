@@ -57,6 +57,7 @@
       :selectedCS="selectedCS"
       :unassignedSubjects="unassignedSubjects"
       :teachersList="teachersList"
+      :roomsList="roomsList"
       :form="form"
       :errors="formErrors"
       @close="closeFormModal"
@@ -88,6 +89,7 @@ import { useClassSubjectStore } from '../../stores/classSubject';
 import api from '../../services/api';
 import type { ClassItem, TeacherOption } from '../../types/class';
 import type { Subject } from '../../types/subject';
+import type { Room } from '../../types/room';
 import type { ClassSubject, TeacherAssignmentInput, AssignClassSubjectPayload, UpdateClassSubjectPayload } from '../../types/classSubject';
 
 const route = useRoute();
@@ -98,6 +100,7 @@ const selectedClassId = ref<number | string>('');
 const classesList = ref<ClassItem[]>([]);
 const subjectsList = ref<Subject[]>([]);
 const teachersList = ref<TeacherOption[]>([]);
+const roomsList = ref<Room[]>([]);
 
 const showFormModal = ref(false);
 const showDeleteModal = ref(false);
@@ -107,6 +110,8 @@ const deleteErrorMessage = ref<string | null>(null);
 
 const form = reactive({
   subject_id: '' as number | string,
+  room_id: null as number | null,
+  is_priority: false,
   total_jp: '' as number | string,
   max_jp_per_day: 2 as number | string,
   teachers: [] as TeacherAssignmentInput[],
@@ -126,15 +131,17 @@ const unassignedSubjects = computed(() => {
 
 const fetchDropdownData = async () => {
   try {
-    const [classesRes, subjectsRes, teachersRes] = await Promise.all([
+    const [classesRes, subjectsRes, teachersRes, roomsRes] = await Promise.all([
       api.get('/classes'),
       api.get('/subjects'),
       api.get('/teachers'),
+      api.get('/rooms'),
     ]);
 
     if (classesRes.data?.status === 'success') classesList.value = classesRes.data.data;
     if (subjectsRes.data?.status === 'success') subjectsList.value = subjectsRes.data.data;
     if (teachersRes.data?.status === 'success') teachersList.value = teachersRes.data.data;
+    if (roomsRes.data?.status === 'success') roomsList.value = roomsRes.data.data;
   } catch (err) {
     console.error('Gagal memuat data opsi dropdown:', err);
   }
@@ -166,6 +173,8 @@ onMounted(async () => {
 
 const resetForm = () => {
   form.subject_id = '';
+  form.room_id = null;
+  form.is_priority = false;
   form.total_jp = '';
   form.max_jp_per_day = 2;
   form.teachers = [];
@@ -185,6 +194,8 @@ const openEditModal = (cs: ClassSubject) => {
   selectedCS.value = cs;
 
   form.subject_id = cs.subject_id;
+  form.room_id = cs.room_id ?? null;
+  form.is_priority = Boolean(cs.is_priority);
   form.total_jp = cs.total_jp;
   form.max_jp_per_day = cs.max_jp_per_day;
   form.teachers = cs.class_subject_teachers
@@ -208,6 +219,8 @@ const submitForm = async () => {
   let result;
   if (isEditing.value && selectedCS.value) {
     const payload: UpdateClassSubjectPayload = {
+      room_id: form.room_id ? Number(form.room_id) : null,
+      is_priority: Boolean(form.is_priority),
       total_jp: Number(form.total_jp),
       max_jp_per_day: Number(form.max_jp_per_day),
       teachers: form.teachers.map(t => ({ teacher_id: t.teacher_id, jp: Number(t.jp) })),
@@ -216,6 +229,8 @@ const submitForm = async () => {
   } else {
     const payload: AssignClassSubjectPayload = {
       subject_id: Number(form.subject_id),
+      room_id: form.room_id ? Number(form.room_id) : null,
+      is_priority: Boolean(form.is_priority),
       total_jp: Number(form.total_jp),
       max_jp_per_day: Number(form.max_jp_per_day),
       teachers: form.teachers.map(t => ({ teacher_id: t.teacher_id, jp: Number(t.jp) })),

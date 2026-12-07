@@ -2,6 +2,7 @@ import api from './api';
 import type {
   ClassMatrixData,
   TeacherMatrixData,
+  RoomMatrixData,
   MasterMatrixData,
   SubjectBalance,
   GenerateSchedulePayload,
@@ -14,7 +15,9 @@ import type {
   DeletePublishedSchedulePayload,
   ScheduleItem,
   GenerateResult,
-  ScheduleSource
+  ScheduleSource,
+  SchedulePdfSetting,
+  ExportSchedulePdfParams
 } from '../types/wizard';
 import type { ApiResponse } from '../types/auth';
 
@@ -36,6 +39,17 @@ export const WizardService = {
     source: ScheduleSource = 'draft'
   ): Promise<ApiResponse<TeacherMatrixData>> {
     const response = await api.get<ApiResponse<TeacherMatrixData>>(`/wizard/matrix/teacher/${teacherId}`, {
+      params: { academic_year_id: academicYearId, source },
+    });
+    return response.data;
+  },
+
+  async getRoomMatrix(
+    roomId: number,
+    academicYearId: number,
+    source: ScheduleSource = 'draft'
+  ): Promise<ApiResponse<RoomMatrixData>> {
+    const response = await api.get<ApiResponse<RoomMatrixData>>(`/wizard/matrix/room/${roomId}`, {
       params: { academic_year_id: academicYearId, source },
     });
     return response.data;
@@ -94,6 +108,42 @@ export const WizardService = {
 
   async deletePublished(payload: DeletePublishedSchedulePayload): Promise<ApiResponse<null>> {
     const response = await api.post<ApiResponse<null>>('/wizard/delete-published', payload);
+    return response.data;
+  },
+
+  async exportPdf(params: ExportSchedulePdfParams): Promise<{ blob: Blob; filename?: string }> {
+    const response = await api.get('/wizard/export-pdf', {
+      params,
+      responseType: 'blob',
+    });
+
+    const disposition = response.headers['content-disposition'] as string | undefined;
+    let filename: string | undefined;
+    if (disposition) {
+      const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+      if (match && match[1]) {
+        filename = match[1].replace(/['"]/g, '');
+      }
+    }
+
+    return {
+      blob: response.data as Blob,
+      filename,
+    };
+  },
+
+  async getPdfSettings(): Promise<ApiResponse<SchedulePdfSetting>> {
+    const response = await api.get<ApiResponse<SchedulePdfSetting>>('/schedule-pdf-settings');
+    return response.data;
+  },
+
+  async updatePdfSettings(payload: SchedulePdfSetting): Promise<ApiResponse<SchedulePdfSetting>> {
+    const response = await api.put<ApiResponse<SchedulePdfSetting>>('/schedule-pdf-settings', payload);
+    return response.data;
+  },
+
+  async resetPdfSettings(): Promise<ApiResponse<SchedulePdfSetting>> {
+    const response = await api.post<ApiResponse<SchedulePdfSetting>>('/schedule-pdf-settings/reset');
     return response.data;
   },
 };

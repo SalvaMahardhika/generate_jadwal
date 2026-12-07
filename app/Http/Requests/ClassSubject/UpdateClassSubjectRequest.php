@@ -14,6 +14,8 @@ class UpdateClassSubjectRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'room_id' => ['nullable', 'exists:rooms,id'],
+            'is_priority' => ['nullable', 'boolean'],
             'total_jp' => ['required', 'integer', 'min:1'],
             'max_jp_per_day' => ['required', 'integer', 'min:1'],
             'teachers' => ['required', 'array', 'min:1'],
@@ -43,6 +45,7 @@ class UpdateClassSubjectRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'room_id.exists' => 'Ruangan yang dipilih tidak terdaftar.',
             'total_jp.required' => 'Total JP per minggu wajib diisi.',
             'total_jp.integer' => 'Total JP harus berupa angka.',
             'total_jp.min' => 'Total JP minimal 1.',

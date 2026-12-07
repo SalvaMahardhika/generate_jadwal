@@ -14,9 +14,9 @@ class TeacherService
         return Teacher::query()
             ->when($search, function ($query, $search) {
                 $query->where('name', 'like', "%{$search}%")
-                      ->orWhere('nip', 'like', "%{$search}%");
+                    ->orWhere('nip', 'like', "%{$search}%");
             })
-            ->when($status, fn($query) => $query->where('status', $status))
+            ->when($status, fn ($query) => $query->where('status', $status))
             ->orderBy('name', 'asc')
             ->get();
     }
@@ -29,6 +29,7 @@ class TeacherService
     public function update(Teacher $teacher, array $data): Teacher
     {
         $teacher->update($data);
+
         return $teacher->fresh();
     }
 
@@ -52,10 +53,10 @@ class TeacherService
     public function import(array $teachersData): Collection
     {
         return DB::transaction(function () use ($teachersData) {
-            $imported = new Collection();
+            $imported = new Collection;
 
             foreach ($teachersData as $data) {
-                $nip = !empty($data['nip']) ? trim($data['nip']) : null;
+                $nip = ! empty($data['nip']) ? trim($data['nip']) : null;
 
                 if ($nip) {
                     $teacher = Teacher::firstOrCreate(

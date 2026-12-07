@@ -1,5 +1,6 @@
 import type { ClassItem, TeacherOption } from './class';
 import type { Subject } from './subject';
+import type { Room } from './room';
 
 export type ScheduleSource = 'draft' | 'published';
 
@@ -20,14 +21,17 @@ export interface ClassSubjectTeacherDetail {
   id: number;
   class_subject_id: number;
   teacher_id: number;
-  jp?: number; // Jatah alokasi JP spesifik individu guru
+  jp?: number;
   class_subject?: {
     id: number;
     class_id: number;
     subject_id: number;
+    room_id?: number | null;
+    is_priority?: boolean;
     total_jp: number;
     max_jp_per_day: number;
     subject?: Subject;
+    room?: Room;
   };
   teacher?: TeacherOption;
 }
@@ -38,6 +42,7 @@ export interface ScheduleItem {
   class_id: number;
   time_slot_id: number;
   class_subject_teacher_id: number | null;
+  room_id?: number | null;
   is_locked: boolean;
   custom_activity: string | null;
   status: 'draft' | 'published';
@@ -45,6 +50,7 @@ export interface ScheduleItem {
   class_subject_teacher?: ClassSubjectTeacherDetail | null;
   time_slot?: TimeSlot;
   class?: ClassItem;
+  room?: Room | null;
 }
 
 export interface SubjectBalance {
@@ -52,6 +58,9 @@ export interface SubjectBalance {
   subject_code: string;
   subject_name: string;
   color_code: string;
+  is_priority?: boolean;
+  room_id?: number | null;
+  room_name?: string | null;
   teachers: string;
   target_jp: number;
   assigned_jp: number;
@@ -62,27 +71,37 @@ export interface SubjectBalance {
 export interface ClassMatrixData {
   class: ClassItem;
   time_slots: TimeSlot[];
-  schedules: Record<number, ScheduleItem>; // Key by time_slot_id
+  schedules: Record<number, ScheduleItem>;
   balance: SubjectBalance[];
 }
 
 export interface TeacherMatrixData {
   teacher: TeacherOption;
   time_slots: TimeSlot[];
-  schedules: Record<number, ScheduleItem>; // Key by schedule id
+  schedules: Record<number, ScheduleItem>;
+  total_assigned_jp: number;
+}
+
+export interface RoomMatrixData {
+  room: Room;
+  time_slots: TimeSlot[];
+  schedules_by_slot: Record<number, ScheduleItem[]>;
+  schedules: ScheduleItem[];
   total_assigned_jp: number;
 }
 
 export interface MasterMatrixData {
   classes: ClassItem[];
   time_slots: TimeSlot[];
-  matrix: Record<number, Record<number, ScheduleItem>>; // [class_id][time_slot_id]
+  matrix: Record<number, Record<number, ScheduleItem>>;
 }
 
 export interface GenerateSchedulePayload {
   academic_year_id: number;
   class_id?: number | null;
   max_period_number?: number | null;
+  driver?: 'cpsat' | 'heuristic';
+  allow_saturday?: boolean;
 }
 
 export interface LockSlotPayload {
@@ -92,6 +111,7 @@ export interface LockSlotPayload {
   is_locked: boolean;
   custom_activity?: string | null;
   class_subject_teacher_id?: number | null;
+  room_id?: number | null;
 }
 
 export interface ManualAssignPayload {
@@ -99,6 +119,7 @@ export interface ManualAssignPayload {
   class_id: number;
   time_slot_id: number;
   class_subject_teacher_id?: number | null;
+  room_id?: number | null;
   custom_activity?: string | null;
   is_locked?: boolean;
   apply_to_all_classes?: boolean;
@@ -116,6 +137,7 @@ export interface ClearSlotPayload {
 export interface ResetSchedulePayload {
   academic_year_id: number;
   class_id?: number | null;
+  keep_locked?: boolean;
 }
 
 export interface PublishSchedulePayload {
@@ -143,4 +165,41 @@ export interface GenerateResult {
     class_subject_id: number;
     size?: number;
   }>;
+}
+
+export interface SchedulePdfSetting {
+  id?: number;
+  show_header: boolean;
+  institution_name: string | null;
+  school_name: string;
+  school_address: string | null;
+  document_title: string;
+  paper_size: 'a4' | 'f4' | 'letter' | 'legal';
+  orientation: 'landscape' | 'portrait';
+  use_subject_colors: boolean;
+  show_legend: boolean;
+  show_room: boolean;
+  show_teacher: boolean;
+  header_bg_color: string;
+  header_text_color: string;
+  break_bg_color: string;
+  routine_bg_color: string;
+  signature_city: string | null;
+  show_print_date: boolean;
+  left_signature_enabled: boolean;
+  left_signature_title: string | null;
+  left_signature_name: string | null;
+  left_signature_nip: string | null;
+  right_signature_enabled: boolean;
+  right_signature_title: string | null;
+  right_signature_name: string | null;
+  right_signature_nip: string | null;
+}
+
+export interface ExportSchedulePdfParams {
+  academic_year_id: number;
+  mode: 'master' | 'class' | 'teacher' | 'room';
+  class_id?: number | string;
+  teacher_id?: number | string;
+  room_id?: number | string;
 }

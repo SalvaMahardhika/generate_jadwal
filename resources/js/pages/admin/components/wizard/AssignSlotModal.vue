@@ -78,6 +78,25 @@
                   Seluruh alokasi JP mata pelajaran pada kelas ini sudah terpenuhi.
                 </small>
               </div>
+
+              <!-- Pilihan / Pengalihan Ruangan KBM -->
+              <div class="mb-3">
+                <label class="form-label fw-medium text-dark small">
+                  Ruangan / Fasilitas KBM (Pengalihan Ruangan)
+                </label>
+                <select 
+                  class="form-select form-select-sm rounded-3 shadow-none border-secondary-subtle"
+                  v-model="form.room_id"
+                >
+                  <option :value="null">-- Ruang Kelas Reguler (Tanpa Lab Khusus) --</option>
+                  <option v-for="room in roomStore.rooms" :key="room.id" :value="room.id">
+                    {{ room.room_name }} ({{ room.room_code }}) {{ room.allow_multiclass ? '• Multi-Kelas' : '• Eksklusif' }}
+                  </option>
+                </select>
+                <small class="text-muted fs-8 d-block mt-1">
+                  Otomatis terisi ruangan bawaan mapel. Anda dapat mengalihkan ruangan ini untuk sesi jadwal terkait.
+                </small>
+              </div>
             </div>
 
             <!-- OPSI B: KEGIATAN RUTIN -->
@@ -171,7 +190,7 @@
             <div class="ms-auto d-flex gap-2">
               <button 
                 type="button" 
-                class="btn btn-light rounded-3 py-1.5 px-3 small fw-medium border shadow-none"
+                class="btn btn-light rounded-3 py-1.5 px-3 small fw-medium border shadow-none" 
                 @click="handleClose"
                 :disabled="isProcessing"
               >
@@ -197,11 +216,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed } from 'vue';
+import { ref, reactive, watch, computed, onMounted } from 'vue';
 import { useWizardStore } from '../../../../stores/wizard';
+import { useRoomStore } from '../../../../stores/room';
 import type { TimeSlot, ScheduleItem, ClassSubjectTeacherDetail } from '../../../../types/wizard';
 
 const wizardStore = useWizardStore();
+const roomStore = useRoomStore();
 
 const props = defineProps<{
   show: boolean;
@@ -219,6 +240,7 @@ const showClearMenu = ref(false);
 
 const form = reactive({
   class_subject_teacher_id: null as number | null,
+  room_id: null as number | null,
   custom_activity: '',
   is_locked: false,
   apply_to_all_classes: false,
@@ -243,7 +265,7 @@ const isEditingSubject = computed(() => {
   );
 });
 
-// Perhitungan Kuota Saldo JP yang presisi dan realtime mencakup mode Semua Kelas & Per Kelas
+// Perhitungan Kuota Saldo JP yang presisi dan realtime
 const availableSubjectsWithQuota = computed(() => {
   let allScheduleValues: ScheduleItem[] = [];
 
@@ -267,7 +289,6 @@ const availableSubjectsWithQuota = computed(() => {
     });
   }
 
-  // Tentukan ID kelas target dari prop classId, currentSchedule, atau selectedClassId
   const targetClassId = props.classId || props.currentSchedule?.class_id || wizardStore.selectedClassId;
 
   return props.availableSubjects.map((cst) => {
@@ -301,19 +322,16 @@ const availableSubjectsWithQuota = computed(() => {
   });
 });
 
-// Hanya tampilkan mapel yang kuota JP-nya belum terplot 100% (atau mapel yang sedang menempati slot ini)
 const selectableSubjects = computed(() => {
   return availableSubjectsWithQuota.value.filter(
     (cst) => !cst.isFull || Number(cst.id) === Number(props.currentSchedule?.class_subject_teacher_id)
   );
 });
 
-// Cek apakah semua mapel sudah terplot 100%
 const isAllSubjectsFull = computed(() => {
   return selectableSubjects.value.length === 0;
 });
 
-// Status disabled tombol Simpan
 const isSaveDisabled = computed(() => {
   if (props.isProcessing) return true;
   if (slotType.value === 'subject') {
@@ -328,27 +346,51 @@ const switchSlotType = (type: 'subject' | 'routine') => {
   if (type === 'routine') {
     form.is_locked = true;
     form.apply_to_all_classes = false;
+    form.room_id = null;
   } else {
     form.apply_to_all_classes = false;
   }
 };
 
+// Ketika mapel dipilih, otomatis sesuaikan default ruangan dari mapel tersebut jika belum ada
+watch(() => form.class_subject_teacher_id, (newCstId) => {
+  if (newCstId && !props.currentSchedule?.room_id) {
+    const selected = props.availableSubjects.find(s => s.id === newCstId);
+    if (selected?.class_subject?.room_id) {
+      form.room_id = selected.class_subject.room_id;
+    }
+  }
+});
+
 watch(() => props.show, (newVal) => {
   if (newVal) {
     showClearMenu.value = false;
+    if (roomStore.rooms.length === 0) {
+      roomStore.fetchRooms();
+    }
 
     if (isEditingRoutine.value) {
       slotType.value = 'routine';
       form.custom_activity = props.currentSchedule?.custom_activity || '';
       form.class_subject_teacher_id = null;
+      form.room_id = null;
       form.is_locked = props.currentSchedule?.is_locked ?? true;
       form.apply_to_all_classes = (props.currentSchedule as any)?.apply_to_all_classes ?? false;
     } else {
       slotType.value = 'subject';
       form.class_subject_teacher_id = props.currentSchedule?.class_subject_teacher_id || null;
+      form.room_id = props.currentSchedule?.room_id || null;
       form.custom_activity = '';
       form.is_locked = props.currentSchedule?.is_locked || false;
       form.apply_to_all_classes = false;
+
+      // Jika mapel sudah ada tapi room_id belum ada pada schedule, cek default dari class_subject
+      if (form.class_subject_teacher_id && !form.room_id) {
+        const found = props.availableSubjects.find(s => s.id === form.class_subject_teacher_id);
+        if (found?.class_subject?.room_id) {
+          form.room_id = found.class_subject.room_id;
+        }
+      }
     }
   }
 });
@@ -364,6 +406,7 @@ const handleSave = () => {
   const isApplyAll = slotType.value === 'routine' ? form.apply_to_all_classes : false;
   emit('save', {
     class_subject_teacher_id: slotType.value === 'subject' ? form.class_subject_teacher_id : null,
+    room_id: slotType.value === 'subject' ? form.room_id : null,
     custom_activity: slotType.value === 'routine' ? (form.custom_activity.trim() || null) : null,
     is_locked: form.is_locked,
     apply_to_all_classes: isApplyAll,
@@ -386,6 +429,12 @@ const formatTime = (timeStr?: string | null) => {
   if (!timeStr) return '--:--';
   return timeStr.length >= 5 ? timeStr.substring(0, 5) : timeStr;
 };
+
+onMounted(() => {
+  if (roomStore.rooms.length === 0) {
+    roomStore.fetchRooms();
+  }
+});
 </script>
 
 <style scoped>

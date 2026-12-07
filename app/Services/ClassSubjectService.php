@@ -13,7 +13,7 @@ class ClassSubjectService
 {
     public function getByClass(int $classId): Collection
     {
-        return ClassSubject::with(['subject', 'classSubjectTeachers.teacher'])
+        return ClassSubject::with(['subject', 'room', 'classSubjectTeachers.teacher'])
             ->where('class_id', $classId)
             ->get();
     }
@@ -35,6 +35,8 @@ class ClassSubjectService
             $classSubject = ClassSubject::create([
                 'class_id' => $classId,
                 'subject_id' => $data['subject_id'],
+                'room_id' => $data['room_id'] ?? null,
+                'is_priority' => (bool) ($data['is_priority'] ?? false),
                 'total_jp' => $data['total_jp'],
                 'max_jp_per_day' => $data['max_jp_per_day'],
                 'status' => 'active',
@@ -48,7 +50,7 @@ class ClassSubjectService
                 ]);
             }
 
-            return $classSubject->load(['subject', 'classSubjectTeachers.teacher']);
+            return $classSubject->load(['subject', 'room', 'classSubjectTeachers.teacher']);
         });
     }
 
@@ -56,6 +58,8 @@ class ClassSubjectService
     {
         return DB::transaction(function () use ($classSubject, $data) {
             $classSubject->update([
+                'room_id' => array_key_exists('room_id', $data) ? $data['room_id'] : $classSubject->room_id,
+                'is_priority' => array_key_exists('is_priority', $data) ? (bool) $data['is_priority'] : $classSubject->is_priority,
                 'total_jp' => $data['total_jp'],
                 'max_jp_per_day' => $data['max_jp_per_day'],
             ]);
@@ -71,7 +75,7 @@ class ClassSubjectService
                 ]);
             }
 
-            return $classSubject->fresh(['subject', 'classSubjectTeachers.teacher']);
+            return $classSubject->fresh(['subject', 'room', 'classSubjectTeachers.teacher']);
         });
     }
 
@@ -88,6 +92,7 @@ class ClassSubjectService
 
         return DB::transaction(function () use ($classSubject) {
             $classSubject->classSubjectTeachers()->delete();
+
             return $classSubject->delete();
         });
     }

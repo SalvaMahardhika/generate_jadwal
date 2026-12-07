@@ -11,7 +11,7 @@ class GradeService
     public function getAll(?string $search = null): Collection
     {
         return Grade::query()
-            ->when($search, fn($query) => $query->where('grade_name', 'like', "%{$search}%"))
+            ->when($search, fn ($query) => $query->where('grade_name', 'like', "%{$search}%"))
             ->orderBy('sequence', 'asc')
             ->get();
     }
@@ -24,6 +24,7 @@ class GradeService
     public function update(Grade $grade, array $data): Grade
     {
         $grade->update($data);
+
         return $grade->fresh();
     }
 

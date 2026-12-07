@@ -4,6 +4,7 @@ import { WizardService } from '../services/wizard.service';
 import type {
   ClassMatrixData,
   TeacherMatrixData,
+  RoomMatrixData,
   MasterMatrixData,
   TimeSlot,
   LockSlotPayload,
@@ -12,14 +13,16 @@ import type {
   ScheduleSource
 } from '../types/wizard';
 
-export type WizardViewMode = 'class' | 'teacher' | 'master';
+export type WizardViewMode = 'class' | 'teacher' | 'master' | 'room';
 
 export const useWizardStore = defineStore('wizard', () => {
   const viewMode = ref<WizardViewMode>('class');
   const scheduleSource = ref<ScheduleSource>('draft');
+  const schedulerDriver = ref<'cpsat' | 'heuristic'>('cpsat');
   const selectedAcademicYearId = ref<number | null>(null);
   const selectedClassId = ref<number | null>(null);
   const selectedTeacherId = ref<number | null>(null);
+  const selectedRoomId = ref<number | null>(null);
 
   // Dibuat null secara default agar dinamis mengikuti slot profil waktu kelas yang terdaftar.
   const maxPeriodNumber = ref<number | null>(null);
@@ -27,6 +30,7 @@ export const useWizardStore = defineStore('wizard', () => {
   const timeSlots = ref<TimeSlot[]>([]);
   const classMatrix = ref<ClassMatrixData | null>(null);
   const teacherMatrix = ref<TeacherMatrixData | null>(null);
+  const roomMatrix = ref<RoomMatrixData | null>(null);
   const masterMatrix = ref<MasterMatrixData | null>(null);
 
   const isLoading = ref<boolean>(false);
@@ -82,6 +86,30 @@ export const useWizardStore = defineStore('wizard', () => {
     }
   };
 
+  const fetchRoomMatrix = async (roomId: number, sourceOverride?: ScheduleSource) => {
+    if (!roomId || !selectedAcademicYearId.value) return;
+    isLoading.value = true;
+    errorMessage.value = null;
+
+    const source = sourceOverride ?? scheduleSource.value;
+
+    try {
+      const response = await WizardService.getRoomMatrix(
+        roomId,
+        selectedAcademicYearId.value,
+        source
+      );
+      if (response.status === 'success' && response.data) {
+        roomMatrix.value = response.data;
+        timeSlots.value = response.data.time_slots || [];
+      }
+    } catch (error: any) {
+      errorMessage.value = error.response?.data?.message || 'Gagal memuat matriks jadwal ruangan.';
+    } finally {
+      isLoading.value = false;
+    }
+  };
+
   const fetchMasterMatrix = async (sourceOverride?: ScheduleSource) => {
     if (!selectedAcademicYearId.value) return;
     isLoading.value = true;
@@ -107,12 +135,18 @@ export const useWizardStore = defineStore('wizard', () => {
       await fetchClassMatrix(selectedClassId.value);
     } else if (viewMode.value === 'teacher' && selectedTeacherId.value) {
       await fetchTeacherMatrix(selectedTeacherId.value);
+    } else if (viewMode.value === 'room' && selectedRoomId.value) {
+      await fetchRoomMatrix(selectedRoomId.value);
     } else if (viewMode.value === 'master') {
       await fetchMasterMatrix();
     }
   };
 
-  const generateSchedule = async (classIdOnly?: number | null) => {
+  const generateSchedule = async (
+    classIdOnly?: number | null,
+    driverOverride?: 'cpsat' | 'heuristic',
+    allowSaturday?: boolean
+  ) => {
     if (!selectedAcademicYearId.value) return { success: false, message: 'Tahun ajaran belum dipilih.' };
 
     isProcessing.value = true;
@@ -124,12 +158,17 @@ export const useWizardStore = defineStore('wizard', () => {
         academic_year_id: selectedAcademicYearId.value,
         class_id: classIdOnly,
         max_period_number: maxPeriodNumber.value,
+        driver: driverOverride ?? schedulerDriver.value,
+        allow_saturday: allowSaturday,
       });
 
       if (response.status === 'success') {
         const unplaced = response.data?.unplaced_count || 0;
+        const customMsg = response.data?.message;
         if (unplaced > 0) {
           successMessage.value = `Auto-generate selesai dengan ${unplaced} jam pelajaran yang belum mendapatkan slot.`;
+        } else if (customMsg) {
+          successMessage.value = customMsg;
         } else {
           successMessage.value = 'Auto-generate jadwal berhasil diselesaikan secara sempurna!';
         }
@@ -209,7 +248,7 @@ export const useWizardStore = defineStore('wizard', () => {
     }
   };
 
-  const resetSchedule = async (classIdOnly?: number | null) => {
+  const resetSchedule = async (classIdOnly?: number | null, keepLocked = false) => {
     if (!selectedAcademicYearId.value) return { success: false, message: 'Tahun ajaran belum dipilih.' };
 
     isProcessing.value = true;
@@ -219,10 +258,11 @@ export const useWizardStore = defineStore('wizard', () => {
       const response = await WizardService.reset({
         academic_year_id: selectedAcademicYearId.value,
         class_id: classIdOnly,
+        keep_locked: keepLocked,
       });
 
       if (response.status === 'success') {
-        successMessage.value = response.message || 'Jadwal yang tidak dikunci berhasil di-reset.';
+        successMessage.value = response.message || 'Jadwal berhasil di-reset.';
         await refreshCurrentView();
         return { success: true };
       }
@@ -301,13 +341,16 @@ export const useWizardStore = defineStore('wizard', () => {
   return {
     viewMode,
     scheduleSource,
+    schedulerDriver,
     selectedAcademicYearId,
     selectedClassId,
     selectedTeacherId,
+    selectedRoomId,
     maxPeriodNumber,
     timeSlots,
     classMatrix,
     teacherMatrix,
+    roomMatrix,
     masterMatrix,
     isLoading,
     isProcessing,
@@ -315,6 +358,7 @@ export const useWizardStore = defineStore('wizard', () => {
     successMessage,
     fetchClassMatrix,
     fetchTeacherMatrix,
+    fetchRoomMatrix,
     fetchMasterMatrix,
     refreshCurrentView,
     generateSchedule,

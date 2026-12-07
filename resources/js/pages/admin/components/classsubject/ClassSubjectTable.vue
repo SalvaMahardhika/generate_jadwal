@@ -43,8 +43,15 @@
                   :style="{ backgroundColor: cs.subject?.color_code || '#cbd5e1' }"
                 ></span>
                 <div>
-                  <div class="fw-bold text-dark small mb-0 d-flex align-items-center gap-1.5">
+                  <div class="fw-bold text-dark small mb-0 d-flex flex-wrap align-items-center gap-1.5">
                     <span>{{ cs.subject?.subject_name }}</span>
+                    <span 
+                      v-if="cs.is_priority" 
+                      class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-8 px-1.5 py-0.5 fw-medium"
+                      title="Mata Pelajaran Prioritas (KBM Jam Awal)"
+                    >
+                      <i class="bi bi-star-fill text-warning me-1"></i>Prioritas
+                    </span>
                     <span 
                       v-if="cs.class_subject_teachers && cs.class_subject_teachers.length > 1" 
                       class="badge bg-info-subtle text-info border border-info-subtle fs-8 px-1.5 py-0.5 fw-medium"
@@ -53,7 +60,16 @@
                       <i class="bi bi-people-fill me-1"></i>Team
                     </span>
                   </div>
-                  <small class="text-muted fs-8 font-monospace">{{ cs.subject?.subject_code }}</small>
+                  <div class="d-flex align-items-center gap-2 mt-0.5">
+                    <small class="text-muted fs-8 font-monospace">{{ cs.subject?.subject_code }}</small>
+                    <span 
+                      v-if="cs.room" 
+                      class="badge bg-light text-primary border fs-8 py-0.5 px-1.5 fw-normal"
+                      :title="cs.room.allow_multiclass ? 'Ruangan Multi-Kelas' : 'Ruangan Eksklusif'"
+                    >
+                      <i class="bi bi-geo-alt-fill me-0.5"></i>{{ cs.room.room_name }}
+                    </span>
+                  </div>
                 </div>
               </div>
             </td>

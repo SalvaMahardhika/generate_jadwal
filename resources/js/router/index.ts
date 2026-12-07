@@ -62,6 +62,12 @@ const routes: Array<RouteRecordRaw> = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/admin/rooms',
+    name: 'admin.rooms',
+    component: () => import('../pages/admin/Rooms.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/admin/time-slots',
     name: 'admin.time-slots',
     component: () => import('../pages/admin/TimeSlots.vue'),

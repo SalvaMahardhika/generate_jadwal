@@ -19,9 +19,9 @@ return new class extends Migration
 
             // Nullable karena slot bisa diisi kegiatan non-mapel (misal: Upacara/Dhuha)
             $table->foreignId('class_subject_teacher_id')
-                  ->nullable()
-                  ->constrained('class_subject_teachers')
-                  ->nullOnDelete();
+                ->nullable()
+                ->constrained('class_subject_teachers')
+                ->nullOnDelete();
 
             $table->boolean('is_locked')->default(false);
             $table->string('custom_activity')->nullable();

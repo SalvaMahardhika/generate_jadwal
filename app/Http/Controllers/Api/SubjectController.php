@@ -90,13 +90,13 @@ class SubjectController extends Controller
 
             return response()->json([
                 'status' => 'success',
-                'message' => count($imported) . ' data mata pelajaran berhasil diimpor.',
+                'message' => count($imported).' data mata pelajaran berhasil diimpor.',
                 'data' => $imported,
             ]);
         } catch (Exception $e) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Gagal mengimpor data mata pelajaran: ' . $e->getMessage(),
+                'message' => 'Gagal mengimpor data mata pelajaran: '.$e->getMessage(),
             ], 500);
         }
     }

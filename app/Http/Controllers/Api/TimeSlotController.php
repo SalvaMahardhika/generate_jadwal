@@ -21,7 +21,7 @@ class TimeSlotController extends Controller
     public function index(Request $request): JsonResponse
     {
         $profileId = $request->query('time_slot_profile_id');
-        $isBreak   = $request->filled('is_break') ? $request->boolean('is_break') : null;
+        $isBreak = $request->filled('is_break') ? $request->boolean('is_break') : null;
 
         $timeSlots = $this->timeSlotService->getAll(
             $profileId ? (int) $profileId : null,
@@ -31,7 +31,7 @@ class TimeSlotController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $timeSlots,
+            'data' => $timeSlots,
         ]);
     }
 
@@ -40,9 +40,9 @@ class TimeSlotController extends Controller
         $timeSlot = $this->timeSlotService->create($request->validated());
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Slot waktu berhasil ditambahkan.',
-            'data'    => $timeSlot,
+            'data' => $timeSlot,
         ], 201);
     }
 
@@ -50,7 +50,7 @@ class TimeSlotController extends Controller
     {
         return response()->json([
             'status' => 'success',
-            'data'   => $timeSlot->load('timeSlotProfile'),
+            'data' => $timeSlot->load('timeSlotProfile'),
         ]);
     }
 
@@ -59,9 +59,9 @@ class TimeSlotController extends Controller
         $updated = $this->timeSlotService->update($timeSlot, $request->validated());
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Slot waktu berhasil diperbarui.',
-            'data'    => $updated,
+            'data' => $updated,
         ]);
     }
 
@@ -71,7 +71,7 @@ class TimeSlotController extends Controller
             $this->timeSlotService->delete($timeSlot);
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => 'Slot waktu berhasil dihapus.',
             ]);
         } catch (Exception $e) {
@@ -79,7 +79,7 @@ class TimeSlotController extends Controller
             $statusCode = ($code >= 400 && $code <= 599) ? $code : 500;
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => $e->getMessage(),
             ], $statusCode);
         }
@@ -92,18 +92,18 @@ class TimeSlotController extends Controller
     {
         try {
             $profileId = $request->query('time_slot_profile_id');
-            $affected  = $this->timeSlotService->deleteByDay($day, $profileId ? (int) $profileId : null);
+            $affected = $this->timeSlotService->deleteByDay($day, $profileId ? (int) $profileId : null);
 
             return response()->json([
-                'status'  => 'success',
-                'message' => "Berhasil menghapus {$affected} slot waktu pada hari " . ucfirst($day) . ".",
+                'status' => 'success',
+                'message' => "Berhasil menghapus {$affected} slot waktu pada hari ".ucfirst($day).'.',
             ]);
         } catch (Exception $e) {
             $code = (int) $e->getCode();
             $statusCode = ($code >= 400 && $code <= 599) ? $code : 500;
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => $e->getMessage(),
             ], $statusCode);
         }
@@ -118,16 +118,16 @@ class TimeSlotController extends Controller
             $slots = $this->timeSlotService->generate($request->validated());
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => 'Slot waktu berhasil di-generate secara otomatis.',
-                'data'    => $slots,
+                'data' => $slots,
             ], 201);
         } catch (Exception $e) {
             $code = (int) $e->getCode();
             $statusCode = ($code >= 400 && $code <= 599) ? $code : 500;
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => $e->getMessage(),
             ], $statusCode);
         }

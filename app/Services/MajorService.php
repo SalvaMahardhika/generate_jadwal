@@ -11,8 +11,8 @@ class MajorService
     public function getAll(?string $search = null, ?string $status = null): Collection
     {
         return Major::query()
-            ->when($search, fn($query) => $query->where('major_name', 'like', "%{$search}%"))
-            ->when($status, fn($query) => $query->where('status', $status))
+            ->when($search, fn ($query) => $query->where('major_name', 'like', "%{$search}%"))
+            ->when($status, fn ($query) => $query->where('status', $status))
             ->orderBy('major_name', 'asc')
             ->get();
     }
@@ -25,6 +25,7 @@ class MajorService
     public function update(Major $major, array $data): Major
     {
         $major->update($data);
+
         return $major->fresh();
     }
 

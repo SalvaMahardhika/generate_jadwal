@@ -60,6 +60,10 @@
             <i class="bi bi-book-half nav-icon fs-6" :class="{ 'me-2': !isCollapsed }"></i>
             <span class="sidebar-text text-truncate" v-show="!isCollapsed">Mata Pelajaran</span>
           </router-link>
+          <router-link to="/admin/rooms" class="nav-link-item" active-class="active" :title="isCollapsed ? 'Ruangan & Lab' : ''">
+            <i class="bi bi-door-open-fill nav-icon fs-6" :class="{ 'me-2': !isCollapsed }"></i>
+            <span class="sidebar-text text-truncate" v-show="!isCollapsed">Ruangan & Lab</span>
+          </router-link>
           <router-link to="/admin/time-slots" class="nav-link-item" active-class="active" :title="isCollapsed ? 'Jam & Slot Waktu' : ''">
             <i class="bi bi-clock-history nav-icon fs-6" :class="{ 'me-2': !isCollapsed }"></i>
             <span class="sidebar-text text-truncate" v-show="!isCollapsed">Jam & Slot Waktu</span>

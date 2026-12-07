@@ -16,8 +16,8 @@ class UpdateGradeRequest extends FormRequest
         $gradeId = $this->route('grade')?->id;
 
         return [
-            'grade_name' => ['required', 'string', 'max:255', 'unique:grades,grade_name,' . $gradeId],
-            'sequence' => ['required', 'integer', 'min:1', 'unique:grades,sequence,' . $gradeId],
+            'grade_name' => ['required', 'string', 'max:255', 'unique:grades,grade_name,'.$gradeId],
+            'sequence' => ['required', 'integer', 'min:1', 'unique:grades,sequence,'.$gradeId],
         ];
     }
 

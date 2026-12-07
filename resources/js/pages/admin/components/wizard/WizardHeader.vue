@@ -34,6 +34,15 @@
             <i class="bi bi-person-badge"></i>
             <span>Per Guru</span>
           </button>
+          <button 
+            type="button" 
+            class="btn btn-sm px-3 py-1.5 fw-semibold border-0 rounded-2 text-nowrap d-inline-flex align-items-center justify-content-center gap-1.5"
+            :class="viewMode === 'room' ? 'btn-white text-primary shadow-sm' : 'text-secondary'"
+            @click="emit('update:viewMode', 'room')"
+          >
+            <i class="bi bi-door-open"></i>
+            <span>Per Ruangan</span>
+          </button>
         </div>
 
         <!-- Pemisah Vertikal (Desktop) -->
@@ -80,14 +89,74 @@
               {{ teacher.name }}
             </option>
           </select>
+
+          <!-- Filter Ruangan (Mode Per Ruangan) -->
+          <select 
+            v-if="viewMode === 'room'"
+            class="form-select form-select-sm bg-light border rounded-3 py-1.5 px-3 fw-medium text-dark shadow-none" 
+            style="min-width: 200px;"
+            :value="selectedRoomId"
+            @change="emit('update:selectedRoomId', Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option value="">-- Pilih Ruangan --</option>
+            <option v-for="r in rooms" :key="r.id" :value="r.id">
+              {{ r.room_name }} ({{ r.room_code }})
+            </option>
+          </select>
         </div>
       </div>
 
       <!-- GRUP KANAN: KONTROL AKSI UTAMA -->
       <div 
-        v-if="viewMode !== 'teacher'" 
+        v-if="viewMode === 'master' || viewMode === 'class'" 
         class="d-flex flex-wrap align-items-center justify-content-start justify-content-xxl-end gap-2 pt-2 pt-xxl-0 border-top border-xxl-0"
       >
+        <!-- Pilihan Engine Algoritma -->
+        <div class="dropdown">
+          <button 
+            type="button" 
+            class="btn btn-outline-secondary btn-sm rounded-3 px-2.5 py-1.5 fw-medium text-nowrap d-inline-flex align-items-center gap-1.5 dropdown-toggle shadow-none"
+            data-bs-toggle="dropdown"
+            :disabled="isProcessing"
+            title="Pilih Engine Algoritma Penjadwalan"
+          >
+            <i class="bi bi-cpu-fill text-success" v-if="schedulerDriver === 'cpsat'"></i>
+            <i class="bi bi-lightning text-primary" v-else></i>
+            <span class="fs-8">{{ schedulerDriver === 'cpsat' ? 'Engine: CP-SAT' : 'Engine: Heuristik' }}</span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm border rounded-3 p-1 fs-8">
+            <li>
+              <button 
+                type="button" 
+                class="dropdown-item rounded-2 py-1.5 px-2.5 d-flex align-items-center gap-2"
+                :class="{ 'active': schedulerDriver === 'cpsat' }"
+                @click="emit('update:schedulerDriver', 'cpsat')"
+              >
+                <i class="bi bi-cpu-fill text-success"></i>
+                <div>
+                  <div class="fw-semibold">Google OR-Tools (CP-SAT)</div>
+                  <small class="text-muted opacity-75">Optimasi matematis, anti bentrok, prioritas pedagogis</small>
+                </div>
+              </button>
+            </li>
+            <li><hr class="dropdown-divider my-1"></li>
+            <li>
+              <button 
+                type="button" 
+                class="dropdown-item rounded-2 py-1.5 px-2.5 d-flex align-items-center gap-2"
+                :class="{ 'active': schedulerDriver === 'heuristic' }"
+                @click="emit('update:schedulerDriver', 'heuristic')"
+              >
+                <i class="bi bi-lightning text-primary"></i>
+                <div>
+                  <div class="fw-semibold">Heuristik Greedy (Cepat)</div>
+                  <small class="text-muted opacity-75">Penjadwalan instan berbasis aturan PHP murni</small>
+                </div>
+              </button>
+            </li>
+          </ul>
+        </div>
+
         <button 
           type="button" 
           class="btn btn-outline-danger btn-sm rounded-3 px-3 py-1.5 fw-medium text-nowrap d-inline-flex align-items-center gap-1.5 shadow-none"
@@ -128,6 +197,7 @@
 <script setup lang="ts">
 import type { AcademicYear } from '../../../../types/academicYear';
 import type { ClassItem, TeacherOption } from '../../../../types/class';
+import type { Room } from '../../../../types/room';
 import type { WizardViewMode } from '../../../../stores/wizard';
 
 defineProps<{
@@ -135,9 +205,12 @@ defineProps<{
   academicYears: AcademicYear[];
   classes: ClassItem[];
   teachers: TeacherOption[];
+  rooms?: Room[];
   selectedAcademicYearId: number | null;
   selectedClassId: number | null;
   selectedTeacherId: number | null;
+  selectedRoomId?: number | null;
+  schedulerDriver?: 'cpsat' | 'heuristic';
   isProcessing: boolean;
 }>();
 
@@ -146,6 +219,8 @@ const emit = defineEmits([
   'update:selectedAcademicYearId', 
   'update:selectedClassId', 
   'update:selectedTeacherId',
+  'update:selectedRoomId',
+  'update:schedulerDriver',
   'generate',
   'reset',
   'publish'

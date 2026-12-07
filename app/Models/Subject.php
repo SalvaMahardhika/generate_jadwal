@@ -21,7 +21,7 @@ class Subject extends Model
 
     protected $casts = [
         'is_joint_subject' => 'boolean',
-        'passing_grade'    => 'integer',
+        'passing_grade' => 'integer',
     ];
 
     public function classSubjects()

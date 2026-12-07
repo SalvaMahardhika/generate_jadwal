@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder
             MajorSeeder::class,
             TeacherSeeder::class,
             SubjectSeeder::class,
+            RoomSeeder::class,
             ClassSeeder::class,
             ClassSubjectSeeder::class,
         ]);

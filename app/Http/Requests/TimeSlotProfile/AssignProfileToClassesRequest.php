@@ -14,7 +14,7 @@ class AssignProfileToClassesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'class_ids'   => ['required', 'array'],
+            'class_ids' => ['required', 'array'],
             'class_ids.*' => ['required', 'exists:classes,id'],
         ];
     }
@@ -23,7 +23,7 @@ class AssignProfileToClassesRequest extends FormRequest
     {
         return [
             'class_ids.required' => 'Daftar kelas wajib dipilih.',
-            'class_ids.array'    => 'Format data kelas tidak valid.',
+            'class_ids.array' => 'Format data kelas tidak valid.',
             'class_ids.*.exists' => 'Salah satu kelas yang dipilih tidak ditemukan.',
         ];
     }

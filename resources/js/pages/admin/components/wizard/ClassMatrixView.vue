@@ -71,9 +71,18 @@
                       {{ getSchedule(day, periodNumber)?.class_subject_teacher?.class_subject?.subject?.subject_name }}
                     </span>
                   </div>
-                  <small class="text-muted d-block fs-8 text-truncate">
-                    {{ getSchedule(day, periodNumber)?.class_subject_teacher?.teacher?.name }}
-                  </small>
+                  <div class="d-flex align-items-center justify-content-between gap-1">
+                    <small class="text-muted text-truncate fs-8">
+                      {{ getSchedule(day, periodNumber)?.class_subject_teacher?.teacher?.name }}
+                    </small>
+                    <span 
+                      v-if="getSchedule(day, periodNumber)?.room" 
+                      class="badge bg-light text-primary border fs-9 flex-shrink-0"
+                      :title="getSchedule(day, periodNumber)?.room?.room_name"
+                    >
+                      <i class="bi bi-geo-alt-fill me-0.5"></i>{{ getSchedule(day, periodNumber)?.room?.room_name }}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -176,5 +185,6 @@ const handleCellClick = (day: string, periodNumber: number) => {
 }
 .fs-7 { font-size: 0.82rem; }
 .fs-8 { font-size: 0.72rem; }
+.fs-9 { font-size: 0.65rem; }
 .bg-secondary-subtle { background-color: #e2e8f0 !important; color: #475569 !important; }
 </style>

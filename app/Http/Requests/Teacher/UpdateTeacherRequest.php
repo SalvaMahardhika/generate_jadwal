@@ -16,7 +16,7 @@ class UpdateTeacherRequest extends FormRequest
         $teacherId = $this->route('teacher')?->id;
 
         return [
-            'nip' => ['nullable', 'string', 'max:50', 'unique:teachers,nip,' . $teacherId],
+            'nip' => ['nullable', 'string', 'max:50', 'unique:teachers,nip,'.$teacherId],
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:L,P'],
             'max_jp_per_week' => ['required', 'integer', 'min:1'],

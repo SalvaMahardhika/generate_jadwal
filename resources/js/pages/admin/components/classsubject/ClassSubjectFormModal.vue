@@ -10,7 +10,7 @@
               <h6 class="modal-title fw-bold text-dark mb-0">
                 {{ isEditing ? 'Edit Plotting Mapel & Team Teaching' : 'Assign Mapel & Guru ke Kelas' }}
               </h6>
-              <small class="text-secondary fs-8">Atur beban JP dan alokasikan guru pengampu tunggal maupun team teaching.</small>
+              <small class="text-secondary fs-8">Atur beban JP, ruangan KBM, aturan pedagogis jam awal, dan guru pengampu.</small>
             </div>
             <button type="button" class="btn-close small shadow-none" @click="emit('close')" :disabled="isSaving"></button>
           </div>
@@ -44,6 +44,45 @@
                   :value="selectedCS?.subject?.subject_name" 
                   disabled
                 >
+              </div>
+
+              <!-- Pilihan Ruangan KBM Default -->
+              <div class="mb-3">
+                <label for="room_id" class="form-label fw-medium text-dark small">Ruangan KBM (Default)</label>
+                <select 
+                  id="room_id" 
+                  class="form-select form-select-sm rounded-3 shadow-none"
+                  :class="{ 'is-invalid': errors.room_id }"
+                  v-model="form.room_id"
+                >
+                  <option :value="null">-- Ruang Kelas Reguler (Default) --</option>
+                  <option v-for="room in roomsList" :key="room.id" :value="room.id">
+                    {{ room.room_name }} ({{ room.room_code }}) {{ room.allow_multiclass ? '• Multi-Kelas' : '• Eksklusif' }}
+                  </option>
+                </select>
+                <div v-if="errors.room_id" class="invalid-feedback small">{{ errors.room_id[0] }}</div>
+                <small class="text-muted fs-8 d-block mt-1">
+                  Pilih lab atau ruang khusus jika mapel ini memerlukan fasilitas khusus. Jika dibiarkan kosong, sesi KBM akan dilaksanakan di ruang kelas reguler.
+                </small>
+              </div>
+
+              <!-- Checkbox Switch Aturan Pedagogis is_priority -->
+              <div class="p-3 bg-light rounded-3 border mb-3">
+                <div class="form-check form-switch mb-1">
+                  <input 
+                    class="form-check-input shadow-none cursor-pointer" 
+                    type="checkbox" 
+                    id="is_priority_switch"
+                    v-model="form.is_priority"
+                  >
+                  <label class="form-check-label small fw-semibold text-dark cursor-pointer" for="is_priority_switch">
+                    <i class="bi bi-star-fill text-warning me-1"></i>
+                    Mata Pelajaran Prioritas (KBM Jam Awal)
+                  </label>
+                </div>
+                <small class="text-muted fs-8 d-block ms-4">
+                  Mapel prioritas (misal: Matematika/Fisika) akan diprioritaskan ditempatkan di <strong>jam-jam pagi</strong> (jam ke 1–4) oleh generator otomatis saat konsentrasi siswa masih optimal.
+                </small>
               </div>
 
               <!-- Total JP & Maks JP Per Hari -->
@@ -118,69 +157,54 @@
                         :checked="isTeacherSelected(teacher.id)"
                         @change="toggleTeacher(teacher.id)"
                       >
-                      <label class="form-check-label small text-dark fw-medium" :for="`teacher_${teacher.id}`">
-                        {{ teacher.name }} 
-                        <span class="text-muted fs-8 font-monospace" v-if="teacher.nip">({{ teacher.nip }})</span>
+                      <label class="form-check-label small fw-medium text-dark cursor-pointer ms-1" :for="`teacher_${teacher.id}`">
+                        {{ teacher.name }}
+                        <small class="text-muted d-block fs-8">{{ teacher.code || teacher.nip || 'Guru' }}</small>
                       </label>
                     </div>
 
-                    <div class="d-flex align-items-center gap-1" style="width: 130px;">
-                      <span class="fs-8 text-muted">Beban:</span>
+                    <div class="d-flex align-items-center gap-2" v-if="isTeacherSelected(teacher.id)">
+                      <label class="small text-secondary text-nowrap mb-0 fs-8">Alokasi JP:</label>
                       <input 
                         type="number" 
+                        class="form-control form-control-sm text-center shadow-none" 
+                        style="width: 70px;" 
                         min="1"
-                        class="form-control form-control-sm text-center py-0 px-1 shadow-none rounded-2"
-                        :disabled="!isTeacherSelected(teacher.id)"
                         :value="getTeacherJp(teacher.id)"
                         @input="updateTeacherJp(teacher.id, Number(($event.target as HTMLInputElement).value))"
                       >
-                      <span class="fs-8 text-muted">JP</span>
                     </div>
                   </div>
                 </div>
+                <div v-if="errors.teachers" class="text-danger small mt-1">{{ errors.teachers[0] }}</div>
+              </div>
 
-                <!-- Indikator Validasi Realtime Total Alokasi JP Guru -->
-                <div class="d-flex align-items-center justify-content-between mt-2 px-1">
-                  <div class="fs-8 fw-medium">
-                    <span>Total Alokasi JP Guru: </span>
-                    <span 
-                      class="fw-bold" 
-                      :class="allocatedJpSummary.isMatch ? 'text-success' : 'text-danger'"
-                    >
-                      {{ allocatedJpSummary.total }} / {{ form.total_jp || 0 }} JP
-                    </span>
-                  </div>
-
-                  <span v-if="allocatedJpSummary.isMatch" class="badge bg-success-subtle text-success border border-success-subtle fs-8">
-                    <i class="bi bi-check-circle-fill me-1"></i>Alokasi Pas
-                  </span>
-                  <span v-else class="badge bg-danger-subtle text-danger border border-danger-subtle fs-8">
-                    <i class="bi bi-exclamation-circle-fill me-1"></i>
-                    {{ allocatedJpSummary.total > Number(form.total_jp) ? 'Kelebihan JP' : 'Kurang JP' }}
+              <!-- Info Status Alokasi JP Guru vs Total JP Mapel -->
+              <div class="mt-3 p-2.5 rounded-3 d-flex align-items-center justify-content-between small" :class="allocatedJpSummary.isMatch ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle'">
+                <div class="d-flex align-items-center gap-2">
+                  <i :class="allocatedJpSummary.isMatch ? 'bi bi-check-circle-fill' : 'bi bi-exclamation-triangle-fill'"></i>
+                  <span class="fw-medium">
+                    Total JP Guru Terpilih: <strong>{{ allocatedJpSummary.total }} JP</strong> / Target Mapel: <strong>{{ allocatedJpSummary.target }} JP</strong>
                   </span>
                 </div>
-
-                <div v-if="errors.teachers" class="text-danger small mt-1 fs-8">{{ errors.teachers[0] }}</div>
+                <span class="fs-8 fw-semibold" v-if="!allocatedJpSummary.isMatch">
+                  (Selisih {{ Math.abs(allocatedJpSummary.target - allocatedJpSummary.total) }} JP)
+                </span>
               </div>
 
             </div>
 
             <div class="modal-footer border-top px-4 py-3 bg-light">
-              <button 
-                type="button" 
-                class="btn btn-light rounded-3 py-2 px-3 small fw-medium border shadow-none"
-                @click="emit('close')"
-                :disabled="isSaving"
-              >
+              <button type="button" class="btn btn-light rounded-3 py-1.5 px-3 small fw-medium border shadow-none" @click="emit('close')" :disabled="isSaving">
                 Batal
               </button>
               <button 
                 type="submit" 
-                class="btn btn-primary rounded-3 py-2 px-3 small fw-semibold shadow-none d-flex align-items-center gap-2"
-                :disabled="isSaving || !allocatedJpSummary.isMatch || form.teachers.length === 0"
+                class="btn btn-primary rounded-3 py-1.5 px-3 small fw-semibold shadow-none d-flex align-items-center gap-1.5"
+                :disabled="isSaving || !allocatedJpSummary.isMatch"
               >
-                <span v-if="!isSaving">Simpan</span>
-                <span v-else class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span v-if="!isSaving">{{ isEditing ? 'Simpan Perubahan' : 'Tambahkan Mapel' }}</span>
+                <span v-else class="spinner-border spinner-border-sm" role="status"></span>
               </button>
             </div>
           </form>
@@ -195,23 +219,29 @@
 import { computed } from 'vue';
 import type { Subject } from '../../../../types/subject';
 import type { TeacherOption } from '../../../../types/class';
+import type { Room } from '../../../../types/room';
 import type { ClassSubject, TeacherAssignmentInput } from '../../../../types/classSubject';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   show: boolean;
   isEditing: boolean;
   isSaving: boolean;
   selectedCS: ClassSubject | null;
   unassignedSubjects: Subject[];
   teachersList: TeacherOption[];
+  roomsList?: Room[];
   form: {
     subject_id: number | string;
+    room_id?: number | null;
+    is_priority?: boolean;
     total_jp: number | string;
     max_jp_per_day: number | string;
     teachers: TeacherAssignmentInput[];
   };
   errors: Record<string, string[]>;
-}>();
+}>(), {
+  roomsList: () => [],
+});
 
 const emit = defineEmits(['close', 'submit']);
 
@@ -272,6 +302,9 @@ const handleSubmit = () => {
 <style scoped>
 .fs-8 {
   font-size: 0.72rem;
+}
+.cursor-pointer {
+  cursor: pointer;
 }
 .bg-success-subtle {
   background-color: #f0fdf4 !important;

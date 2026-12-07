@@ -20,12 +20,32 @@
             <i class="bi bi-trash3-fill"></i> Hapus Jadwal Resmi
           </button>
 
+          <!-- Tombol Konfigurasi PDF -->
+          <button 
+            type="button" 
+            class="btn btn-outline-secondary btn-sm rounded-3 px-3 fw-semibold shadow-none d-flex align-items-center gap-1.5"
+            @click="showPdfConfigModal = true"
+          >
+            <i class="bi bi-sliders2"></i> Konfigurasi PDF
+          </button>
+
+          <!-- Tombol Export PDF -->
+          <button 
+            type="button" 
+            class="btn btn-danger btn-sm rounded-3 px-3 fw-semibold shadow-none d-flex align-items-center gap-1.5"
+            @click="handleExportPdf"
+            :disabled="isPdfExportDisabled"
+          >
+            <span v-if="isExportingPdf" class="spinner-border spinner-border-sm me-1" role="status"></span>
+            <i v-else class="bi bi-file-earmark-pdf-fill"></i> Export PDF (.pdf)
+          </button>
+
           <!-- Tombol Export Excel -->
           <button 
             type="button" 
             class="btn btn-success btn-sm rounded-3 px-3 fw-semibold shadow-none d-flex align-items-center gap-1.5"
             @click="handleExportExcel"
-            :disabled="isExporting"
+            :disabled="isExcelExportDisabled"
           >
             <span v-if="isExporting" class="spinner-border spinner-border-sm me-1" role="status"></span>
             <i v-else class="bi bi-file-earmark-excel-fill"></i> Export Excel (.xlsx)
@@ -54,7 +74,7 @@
       <div class="card border rounded-3 p-3 bg-white mb-4 shadow-sm print-hide">
         <div class="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3">
           
-          <!-- MODE VIEW SWITCHER (URUTAN: SEMUA KELAS - PER KELAS - PER GURU) -->
+          <!-- MODE VIEW SWITCHER (URUTAN: SEMUA KELAS - PER KELAS - PER GURU - PER RUANGAN) -->
           <div class="btn-group bg-light p-1 rounded-3 border" role="group">
             <button 
               type="button" 
@@ -79,6 +99,14 @@
               @click="wizardStore.viewMode = 'teacher'"
             >
               <i class="bi bi-person-badge me-1.5"></i> Per Guru
+            </button>
+            <button 
+              type="button" 
+              class="btn btn-sm px-3 fw-semibold border-0 rounded-2"
+              :class="wizardStore.viewMode === 'room' ? 'btn-white text-primary shadow-sm' : 'text-secondary'"
+              @click="wizardStore.viewMode = 'room'"
+            >
+              <i class="bi bi-door-open me-1.5"></i> Per Ruangan
             </button>
           </div>
 
@@ -117,6 +145,18 @@
                 {{ t.name }}
               </option>
             </select>
+
+            <select 
+              v-if="wizardStore.viewMode === 'room'"
+              class="form-select form-select-sm bg-light border shadow-none" 
+              style="min-width: 200px;"
+              v-model="wizardStore.selectedRoomId"
+            >
+              <option value="">-- Pilih Ruangan --</option>
+              <option v-for="r in roomsList" :key="r.id" :value="r.id">
+                {{ r.room_name }} ({{ r.room_code }})
+              </option>
+            </select>
           </div>
 
         </div>
@@ -134,6 +174,9 @@
           </small>
           <small class="text-secondary fw-medium" v-else-if="wizardStore.viewMode === 'teacher' && activeTeacherName">
             GURU PENGAMPU: {{ activeTeacherName }}
+          </small>
+          <small class="text-secondary fw-medium" v-else-if="wizardStore.viewMode === 'room' && activeRoomName">
+            RUANGAN: {{ activeRoomName }}
           </small>
         </div>
 
@@ -162,6 +205,17 @@
             :timeSlots="wizardStore.timeSlots"
             :schedules="wizardStore.teacherMatrix?.schedules || {}"
             :isLoading="wizardStore.isLoading"
+          />
+        </div>
+
+        <div v-else-if="wizardStore.viewMode === 'room'">
+          <RoomMatrixView 
+            :room="wizardStore.roomMatrix?.room"
+            :timeSlots="wizardStore.timeSlots"
+            :schedulesBySlot="wizardStore.roomMatrix?.schedules_by_slot || {}"
+            :totalAssignedJp="wizardStore.roomMatrix?.total_assigned_jp || 0"
+            :isLoading="wizardStore.isLoading"
+            :isPublished="true"
           />
         </div>
 
@@ -216,6 +270,12 @@
         </div>
       </div>
     </div>
+    <!-- MODAL KONFIGURASI DOKUMEN PDF -->
+    <PdfConfigModal
+      :show="showPdfConfigModal"
+      @close="showPdfConfigModal = false"
+      @saved="handlePdfConfigSaved"
+    />
   </SidebarAdmin>
 </template>
 
@@ -227,22 +287,48 @@ import SidebarAdmin from '../../layouts/SidebarAdmin.vue';
 import PublishedClassView from './components/published/PublishedClassView.vue';
 import PublishedTeacherView from './components/published/PublishedTeacherView.vue';
 import PublishedAllClassesView from './components/published/PublishedAllClassesView.vue';
+import PdfConfigModal from './components/published/PdfConfigModal.vue';
+import RoomMatrixView from './components/wizard/RoomMatrixView.vue';
 
 import { useWizardStore } from '../../stores/wizard';
 import { WizardService } from '../../services/wizard.service';
-import { exportScheduleToExcel } from '../../utils/scheduleExcelExporter';
+import {
+  exportScheduleToExcel,
+  exportTeacherScheduleToExcel,
+  exportRoomScheduleToExcel,
+} from '../../utils/scheduleExcelExporter';
 import api from '../../services/api';
 
 import type { AcademicYear } from '../../types/academicYear';
 import type { ClassItem, TeacherOption } from '../../types/class';
+import type { Room } from '../../types/room';
 
 const wizardStore = useWizardStore();
 
 const academicYearsList = ref<AcademicYear[]>([]);
 const classesList = ref<ClassItem[]>([]);
 const teachersList = ref<TeacherOption[]>([]);
+const roomsList = ref<Room[]>([]);
 const isExporting = ref<boolean>(false);
+const isExportingPdf = ref<boolean>(false);
 const showDeletePublishedModal = ref<boolean>(false);
+const showPdfConfigModal = ref<boolean>(false);
+
+const isPdfExportDisabled = computed(() => {
+  if (isExportingPdf.value || !wizardStore.selectedAcademicYearId) return true;
+  if (wizardStore.viewMode === 'class' && !wizardStore.selectedClassId) return true;
+  if (wizardStore.viewMode === 'teacher' && !wizardStore.selectedTeacherId) return true;
+  if (wizardStore.viewMode === 'room' && !wizardStore.selectedRoomId) return true;
+  return false;
+});
+
+const isExcelExportDisabled = computed(() => {
+  if (isExporting.value || !wizardStore.selectedAcademicYearId) return true;
+  if (wizardStore.viewMode === 'class' && !wizardStore.selectedClassId) return true;
+  if (wizardStore.viewMode === 'teacher' && !wizardStore.selectedTeacherId) return true;
+  if (wizardStore.viewMode === 'room' && !wizardStore.selectedRoomId) return true;
+  return false;
+});
 
 const currentAcademicYearName = computed(() => {
   const ay = academicYearsList.value.find(a => a.id === wizardStore.selectedAcademicYearId);
@@ -259,12 +345,18 @@ const activeTeacherName = computed(() => {
   return t ? t.name : '';
 });
 
+const activeRoomName = computed(() => {
+  const r = roomsList.value.find(room => room.id === wizardStore.selectedRoomId);
+  return r ? `${r.room_name} (${r.room_code})` : '';
+});
+
 const fetchDropdowns = async () => {
   try {
-    const [ayRes, clsRes, tchrRes] = await Promise.all([
+    const [ayRes, clsRes, tchrRes, rmRes] = await Promise.all([
       api.get('/academic-years'),
       api.get('/classes'),
       api.get('/teachers'),
+      api.get('/rooms'),
     ]);
 
     if (ayRes.data?.status === 'success') {
@@ -283,6 +375,13 @@ const fetchDropdowns = async () => {
       teachersList.value = tchrRes.data.data;
       if (teachersList.value.length > 0) wizardStore.selectedTeacherId = teachersList.value[0].id;
     }
+
+    if (rmRes.data?.status === 'success') {
+      roomsList.value = rmRes.data.data || [];
+      if (roomsList.value.length > 0 && !wizardStore.selectedRoomId) {
+        wizardStore.selectedRoomId = roomsList.value[0].id;
+      }
+    }
   } catch (err) {
     console.error('Gagal memuat dropdown:', err);
   }
@@ -295,6 +394,9 @@ watch(() => wizardStore.selectedClassId, (newId) => {
 });
 watch(() => wizardStore.selectedTeacherId, (newId) => {
   if (newId && wizardStore.viewMode === 'teacher') wizardStore.fetchTeacherMatrix(newId);
+});
+watch(() => wizardStore.selectedRoomId, (newId) => {
+  if (newId && wizardStore.viewMode === 'room') wizardStore.fetchRoomMatrix(newId, 'published');
 });
 
 onMounted(async () => {
@@ -318,26 +420,119 @@ const handleExportExcel = async () => {
     return;
   }
 
+  const academicYearId = Number(wizardStore.selectedAcademicYearId);
+  const safeYear = currentAcademicYearName.value.replace(/[^a-zA-Z0-9]/g, '_');
+
   try {
     isExporting.value = true;
-    
-    const res = await WizardService.getMasterMatrix(wizardStore.selectedAcademicYearId, 'published');
 
-    if (res.status === 'success' && res.data) {
-      await exportScheduleToExcel({
-        classes: res.data.classes || classesList.value,
-        timeSlots: res.data.time_slots || wizardStore.timeSlots,
-        matrix: res.data.matrix || {},
-        academicYearName: currentAcademicYearName.value,
-      });
+    if (wizardStore.viewMode === 'class') {
+      if (!wizardStore.selectedClassId) {
+        alert('Silakan pilih kelas terlebih dahulu.');
+        return;
+      }
+      const res = await WizardService.getClassMatrix(Number(wizardStore.selectedClassId), academicYearId, 'published');
+      if (res.status === 'success' && res.data) {
+        const cls = res.data.class;
+        const safeClass = cls.class_name.replace(/[^a-zA-Z0-9]/g, '_');
+        await exportScheduleToExcel({
+          classes: [cls],
+          timeSlots: res.data.time_slots || wizardStore.timeSlots,
+          matrix: { [cls.id]: res.data.schedules || {} },
+          academicYearName: currentAcademicYearName.value,
+          filename: `Jadwal_Resmi_${safeYear}_Kelas_${safeClass}.xlsx`,
+        });
+      } else {
+        alert('Gagal mengambil data jadwal kelas untuk di-export.');
+      }
+    } else if (wizardStore.viewMode === 'teacher') {
+      if (!wizardStore.selectedTeacherId) {
+        alert('Silakan pilih guru terlebih dahulu.');
+        return;
+      }
+      const res = await WizardService.getTeacherMatrix(Number(wizardStore.selectedTeacherId), academicYearId, 'published');
+      if (res.status === 'success' && res.data) {
+        await exportTeacherScheduleToExcel({
+          teacher: res.data.teacher,
+          timeSlots: res.data.time_slots || wizardStore.timeSlots,
+          schedules: res.data.schedules || {},
+          totalAssignedJp: res.data.total_assigned_jp || 0,
+          academicYearName: currentAcademicYearName.value,
+        });
+      } else {
+        alert('Gagal mengambil data jadwal guru untuk di-export.');
+      }
+    } else if (wizardStore.viewMode === 'room') {
+      if (!wizardStore.selectedRoomId) {
+        alert('Silakan pilih ruangan terlebih dahulu.');
+        return;
+      }
+      const res = await WizardService.getRoomMatrix(Number(wizardStore.selectedRoomId), academicYearId, 'published');
+      if (res.status === 'success' && res.data) {
+        await exportRoomScheduleToExcel({
+          room: res.data.room,
+          timeSlots: res.data.time_slots || wizardStore.timeSlots,
+          schedules: res.data.schedules || [],
+          totalAssignedJp: res.data.total_assigned_jp || 0,
+          academicYearName: currentAcademicYearName.value,
+        });
+      } else {
+        alert('Gagal mengambil data jadwal ruangan untuk di-export.');
+      }
     } else {
-      alert('Gagal mengambil data jadwal resmi untuk di-export.');
+      const res = await WizardService.getMasterMatrix(academicYearId, 'published');
+      if (res.status === 'success' && res.data) {
+        await exportScheduleToExcel({
+          classes: res.data.classes || classesList.value,
+          timeSlots: res.data.time_slots || wizardStore.timeSlots,
+          matrix: res.data.matrix || {},
+          academicYearName: currentAcademicYearName.value,
+        });
+      } else {
+        alert('Gagal mengambil data jadwal resmi untuk di-export.');
+      }
     }
   } catch (err) {
     console.error('Error export Excel:', err);
     alert('Terjadi kesalahan saat memproses file Excel.');
   } finally {
     isExporting.value = false;
+  }
+};
+
+const handlePdfConfigSaved = (message: string) => {
+  wizardStore.successMessage = message;
+};
+
+const handleExportPdf = async () => {
+  if (!wizardStore.selectedAcademicYearId) {
+    alert('Tahun ajaran belum dipilih.');
+    return;
+  }
+
+  const mode = wizardStore.viewMode as 'master' | 'class' | 'teacher' | 'room';
+
+  try {
+    isExportingPdf.value = true;
+    const { blob, filename } = await WizardService.exportPdf({
+      academic_year_id: Number(wizardStore.selectedAcademicYearId),
+      mode,
+      class_id: mode === 'class' ? wizardStore.selectedClassId || undefined : undefined,
+      teacher_id: mode === 'teacher' ? wizardStore.selectedTeacherId || undefined : undefined,
+      room_id: mode === 'room' ? wizardStore.selectedRoomId || undefined : undefined,
+    });
+
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename || `Jadwal_Pelajaran_Resmi_${currentAcademicYearName.value.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+    anchor.click();
+    window.URL.revokeObjectURL(url);
+  } catch (err) {
+    console.error('Error export PDF:', err);
+    alert('Terjadi kesalahan saat memproses file PDF.');
+  } finally {
+    isExportingPdf.value = false;
   }
 };
 </script>

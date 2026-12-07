@@ -71,6 +71,12 @@
                     <small class="opacity-90 fs-8 text-truncate w-100 fw-medium">
                       {{ getSchedule(day, periodNumber)?.class_subject_teacher?.teacher?.name }}
                     </small>
+                    <span 
+                      v-if="getSchedule(day, periodNumber)?.room" 
+                      class="badge bg-white bg-opacity-75 text-dark border fs-9 mt-1 py-0.5 px-1.5 rounded text-truncate mw-100"
+                    >
+                      <i class="bi bi-geo-alt-fill me-0.5 text-primary"></i>{{ getSchedule(day, periodNumber)?.room?.room_name }}
+                    </span>
                   </div>
                 </template>
 
@@ -219,5 +225,6 @@ const legendItems = computed(() => {
   height: 10px;
 }
 .fs-8 { font-size: 0.72rem; }
+.fs-9 { font-size: 0.65rem; }
 .shadow-2xs { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03); }
 </style>

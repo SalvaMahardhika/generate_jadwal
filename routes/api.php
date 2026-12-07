@@ -1,19 +1,22 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AcademicYearController;
-use App\Http\Controllers\Api\GradeController;
-use App\Http\Controllers\Api\MajorController;
-use App\Http\Controllers\Api\TeacherController;
-use App\Http\Controllers\Api\SubjectController;
-use App\Http\Controllers\Api\TimeSlotController;
-use App\Http\Controllers\Api\TimeSlotProfileController;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClassController;
 use App\Http\Controllers\Api\ClassSubjectController;
-use App\Http\Controllers\Api\ScheduleWizardController;
-use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\GradeController;
+use App\Http\Controllers\Api\MajorController;
+use App\Http\Controllers\Api\RoomController;
+use App\Http\Controllers\Api\RoutineActivityController;
+use App\Http\Controllers\Api\SchedulePdfSettingController;
+use App\Http\Controllers\Api\ScheduleWizardController;
+use App\Http\Controllers\Api\SubjectController;
+use App\Http\Controllers\Api\TeacherController;
+use App\Http\Controllers\Api\TimeSlotController;
+use App\Http\Controllers\Api\TimeSlotProfileController;
+use App\Http\Controllers\Api\UserController;
+use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
@@ -132,11 +135,25 @@ Route::prefix('v1')->group(function () {
         Route::delete('/{classSubject}', [ClassSubjectController::class, 'destroy']);
     });
 
+    // Manajemen Ruangan (Kelas, Lab, Aula, dll)
+    Route::prefix('rooms')->group(function () {
+        Route::get('/', [RoomController::class, 'index']);
+        Route::post('/', [RoomController::class, 'store']);
+        Route::get('/{room}', [RoomController::class, 'show']);
+        Route::put('/{room}', [RoomController::class, 'update']);
+        Route::delete('/{room}', [RoomController::class, 'destroy']);
+    });
+
+    // Kegiatan Rutin & Statis (Upacara, Senam, Pramuka, Literasi, dll.)
+    Route::post('routine-activities/sync', [RoutineActivityController::class, 'sync']);
+    Route::apiResource('routine-activities', RoutineActivityController::class);
+
     // Wizard Auto-Generate & Editor Jadwal
     Route::prefix('wizard')->group(function () {
         // Matriks Views
         Route::get('/matrix/master', [ScheduleWizardController::class, 'getMasterMatrix']);
         Route::get('/matrix/teacher/{teacher}', [ScheduleWizardController::class, 'getTeacherMatrix']);
+        Route::get('/matrix/room/{room}', [ScheduleWizardController::class, 'getRoomMatrix']);
         Route::get('/matrix/class/{class}', [ScheduleWizardController::class, 'getMatrix']);
         Route::get('/matrix/{class}', [ScheduleWizardController::class, 'getMatrix']); // Kompatibilitas rute lama
 
@@ -150,6 +167,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/reset', [ScheduleWizardController::class, 'reset']);
         Route::post('/publish', [ScheduleWizardController::class, 'publish']);
         Route::post('/delete-published', [ScheduleWizardController::class, 'deletePublished']);
+        Route::get('/export-pdf', [ScheduleWizardController::class, 'exportPdf']);
+    });
+
+    // Konfigurasi Dokumen PDF Jadwal Resmi
+    Route::prefix('schedule-pdf-settings')->group(function () {
+        Route::get('/', [SchedulePdfSettingController::class, 'show']);
+        Route::put('/', [SchedulePdfSettingController::class, 'update']);
+        Route::post('/reset', [SchedulePdfSettingController::class, 'reset']);
     });
 
 });
